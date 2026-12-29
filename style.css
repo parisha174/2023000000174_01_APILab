@@ -148,6 +148,11 @@ body {
     box-shadow: var(--shadow-rest);
 }
 
+.search-wrap:not(.is-open):hover {
+    border-color: var(--border-hover);
+    transform: scale(1.06);
+}
+
 .search-wrap.is-open {
     width: 256px;
     border-color: var(--border-hover);

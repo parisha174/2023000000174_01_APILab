@@ -436,11 +436,19 @@ window.addEventListener("resize", () => {
 });
 
 // --- Search Expand (#8) ---
+function collapseSearchIfEmpty() {
+    if (!searchInput.value.trim()) {
+        searchInput.value = "";
+        searchQuery = "";
+        searchWrap.classList.remove("is-open");
+    }
+}
+
 searchToggle.addEventListener("click", () => {
     if (!searchWrap.classList.contains("is-open")) {
         searchWrap.classList.add("is-open");
         setTimeout(() => searchInput.focus(), 140);
-    } else if (!searchInput.value) {
+    } else if (!searchInput.value.trim()) {
         searchWrap.classList.remove("is-open");
     } else {
         searchInput.focus();
@@ -450,6 +458,30 @@ searchToggle.addEventListener("click", () => {
 searchInput.addEventListener("input", () => {
     searchQuery = searchInput.value;
     renderVisiblePosts();
+});
+
+searchInput.addEventListener("blur", () => {
+    setTimeout(() => {
+        if (!searchWrap.contains(document.activeElement)) {
+            collapseSearchIfEmpty();
+        }
+    }, 120);
+});
+
+searchInput.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+        searchInput.value = "";
+        searchQuery = "";
+        searchWrap.classList.remove("is-open");
+        searchInput.blur();
+        renderVisiblePosts();
+    }
+});
+
+document.addEventListener("pointerdown", (e) => {
+    if (searchWrap.classList.contains("is-open") && !searchWrap.contains(e.target)) {
+        collapseSearchIfEmpty();
+    }
 });
 
 searchClear.addEventListener("click", () => {
