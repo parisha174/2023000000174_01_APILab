@@ -482,7 +482,7 @@ html.vt-running .header {
     overflow: hidden;
     transform-origin: center center;
     content-visibility: auto;
-    contain-intrinsic-size: 330px 360px;
+    contain-intrinsic-block-size: 360px;
     transition:
         transform 0.42s var(--spring),
         border-color 0.22s ease,
