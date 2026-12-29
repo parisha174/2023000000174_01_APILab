@@ -444,6 +444,66 @@ function createPostCard(post) {
     return card;
 }
 
+// Smooth continuous water-fill progress bar (0% -> ~85% while loading, glides smoothly to 100% on completion)
+function startButtonWaterFill(btn) {
+    const bar = btn.querySelector(".btn-progress");
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let fillAnim = null;
+
+    btn.classList.add("is-busy");
+    if (bar && !reduced) {
+        bar.getAnimations().forEach((a) => a.cancel());
+        fillAnim = bar.animate(
+            [
+                { transform: "scaleX(0)" },
+                { transform: "scaleX(0.84)" },
+            ],
+            {
+                duration: 750,
+                easing: "cubic-bezier(0.16, 1, 0.3, 1)",
+                fill: "forwards",
+            }
+        );
+    } else if (bar) {
+        bar.style.transform = "scaleX(1)";
+    }
+
+    function finish() {
+        if (!bar || reduced) return Promise.resolve();
+        // Sample exact current scaleX so completion glides seamlessly with zero jump
+        const computed = getComputedStyle(bar).transform;
+        let currentScale = 0.2;
+        if (computed && computed !== "none") {
+            const match = computed.match(/matrix\(([^,]+)/);
+            if (match) currentScale = Math.max(0, Math.min(1, parseFloat(match[1]) || 0.2));
+        }
+        if (fillAnim) fillAnim.cancel();
+        const remainingDuration = Math.max(140, Math.round((1 - currentScale) * 280));
+        const endAnim = bar.animate(
+            [
+                { transform: `scaleX(${currentScale.toFixed(4)})` },
+                { transform: "scaleX(1)" },
+            ],
+            {
+                duration: remainingDuration,
+                easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+                fill: "forwards",
+            }
+        );
+        return endAnim.finished.catch(() => {});
+    }
+
+    function reset() {
+        btn.classList.remove("is-busy");
+        if (bar) {
+            bar.getAnimations().forEach((a) => a.cancel());
+            bar.style.transform = "";
+        }
+    }
+
+    return { finish, reset };
+}
+
 // --- 2. Update Record (Edit via browser prompt() + PUT) ---
 async function handleEditPost(post, titleEl, cardEl, editBtn) {
     const newTitle = prompt("Enter a new title for this post:", titleEl.textContent);
@@ -458,8 +518,8 @@ async function handleEditPost(post, titleEl, cardEl, editBtn) {
     const labelEl = editBtn.querySelector(".btn-label");
     editBtn.disabled = true;
     resetMagneticBtn(editBtn);
-    editBtn.classList.add("is-busy");
     labelEl.textContent = "Saving...";
+    const waterFill = startButtonWaterFill(editBtn);
 
     try {
         const response = await fetch(`${API_URL}/${post.id}`, {
@@ -478,6 +538,8 @@ async function handleEditPost(post, titleEl, cardEl, editBtn) {
         }
 
         const updatedPost = await response.json();
+        await waterFill.finish();
+
         setHighlightedText(titleEl, updatedPost.title, searchQuery);
         post.title = updatedPost.title;
         editedTitles.set(post.id, updatedPost.title);
@@ -485,8 +547,8 @@ async function handleEditPost(post, titleEl, cardEl, editBtn) {
         cardEl.classList.add("is-edited", "just-updated");
         setTimeout(() => cardEl.classList.remove("just-updated"), 900);
 
-        editBtn.classList.remove("is-busy");
         editBtn.classList.add("is-saved");
+        waterFill.reset();
         labelEl.textContent = "Saved";
         showToast(`Updated #${post.id}`);
 
@@ -496,20 +558,20 @@ async function handleEditPost(post, titleEl, cardEl, editBtn) {
             labelEl.textContent = "Edit";
         }, 420);
     } catch (error) {
-        editBtn.classList.remove("is-busy");
+        waterFill.reset();
         editBtn.disabled = false;
         labelEl.textContent = "Edit";
         showToast(error.message, { isError: true });
     }
 }
 
-// --- 3. Remove Record (DELETE + smooth FLIP reflow + multi-step Undo stack) ---
+// --- 3. Remove Record (DELETE + smooth water-fill + FLIP reflow + multi-step Undo stack) ---
 async function handleDeletePost(postId, cardEl, deleteBtn) {
     const labelEl = deleteBtn.querySelector(".btn-label");
     deleteBtn.disabled = true;
     resetMagneticBtn(deleteBtn);
-    deleteBtn.classList.add("is-busy");
     labelEl.textContent = "Deleting...";
+    const waterFill = startButtonWaterFill(deleteBtn);
 
     try {
         const response = await fetch(`${API_URL}/${postId}`, {
@@ -519,6 +581,8 @@ async function handleDeletePost(postId, cardEl, deleteBtn) {
         if (!response.ok) {
             throw new Error(`Could not delete post #${postId} (HTTP ${response.status})`);
         }
+
+        await waterFill.finish();
 
         const removedPost = allPosts.find((p) => p.id === postId);
         if (removedPost) {
@@ -548,7 +612,7 @@ async function handleDeletePost(postId, cardEl, deleteBtn) {
             if (remaining === 0) renderVisiblePosts();
         }, 240);
     } catch (error) {
-        deleteBtn.classList.remove("is-busy");
+        waterFill.reset();
         deleteBtn.disabled = false;
         labelEl.textContent = "Delete";
         showToast(error.message, { isError: true });
