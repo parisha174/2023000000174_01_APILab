@@ -18,12 +18,63 @@ const tabButtons = Array.from(tabGroup.querySelectorAll(".tab-btn"));
 
 const themeToggle = document.getElementById("theme-toggle");
 
+const STORAGE_KEY = "post_dashboard_state_v1";
+
+function loadSavedState() {
+    try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return { edited: {}, deleted: [], saved: [], theme: "light" };
+        const parsed = JSON.parse(raw);
+        return {
+            edited: parsed.edited && typeof parsed.edited === "object" ? parsed.edited : {},
+            deleted: Array.isArray(parsed.deleted) ? parsed.deleted : [],
+            saved: Array.isArray(parsed.saved) ? parsed.saved : [],
+            theme: parsed.theme === "dark" ? "dark" : "light",
+        };
+    } catch {
+        return { edited: {}, deleted: [], saved: [], theme: "light" };
+    }
+}
+
+const persisted = loadSavedState();
+
 let allPosts = [];
-const editedIds = new Set();
-const savedIds = new Set();
+const editedTitles = new Map(
+    Object.entries(persisted.edited).map(([id, title]) => [Number(id), title])
+);
+const deletedIds = new Set(persisted.deleted.map(Number));
+const savedIds = new Set(persisted.saved.map(Number));
 let activeFilter = "all";
 let searchQuery = "";
 let toastTimer = null;
+
+function persistState() {
+    try {
+        const payload = {
+            edited: Object.fromEntries(editedTitles.entries()),
+            deleted: Array.from(deletedIds),
+            saved: Array.from(savedIds),
+            theme: document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light",
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+        // Ignore storage quota / private mode issues
+    }
+}
+
+function applyTheme(theme) {
+    if (theme === "dark") {
+        document.documentElement.setAttribute("data-theme", "dark");
+        themeToggle.classList.add("is-on");
+        themeToggle.setAttribute("aria-checked", "true");
+    } else {
+        document.documentElement.removeAttribute("data-theme");
+        themeToggle.classList.remove("is-on");
+        themeToggle.setAttribute("aria-checked", "false");
+    }
+}
+
+applyTheme(persisted.theme);
 
 function showToast(message, isError = false) {
     toastEl.textContent = message;
@@ -74,7 +125,14 @@ async function fetchPosts() {
         if (!response.ok) {
             throw new Error(`Could not load posts (HTTP ${response.status})`);
         }
-        allPosts = await response.json();
+        const fetched = await response.json();
+        allPosts = fetched
+            .filter((post) => !deletedIds.has(post.id))
+            .map((post) =>
+                editedTitles.has(post.id)
+                    ? { ...post, title: editedTitles.get(post.id) }
+                    : post
+            );
         renderVisiblePosts(true);
     } catch (error) {
         postsGrid.innerHTML = "";
@@ -88,7 +146,7 @@ async function fetchPosts() {
 function getFilteredPosts() {
     const q = searchQuery.trim().toLowerCase();
     return allPosts.filter((post) => {
-        if (activeFilter === "edited" && !editedIds.has(post.id)) return false;
+        if (activeFilter === "edited" && !editedTitles.has(post.id)) return false;
         if (activeFilter === "saved" && !savedIds.has(post.id)) return false;
         if (q && !post.title.toLowerCase().includes(q) && !post.body.toLowerCase().includes(q)) {
             return false;
@@ -157,7 +215,7 @@ function attachMagnetic(btn) {
 function createPostCard(post) {
     const card = document.createElement("article");
     card.className = "post-card";
-    if (editedIds.has(post.id)) card.classList.add("is-edited");
+    if (editedTitles.has(post.id)) card.classList.add("is-edited");
     card.dataset.postId = post.id;
 
     const clipId = `heart-clip-${post.id}`;
@@ -217,11 +275,13 @@ function createPostCard(post) {
             savedIds.delete(post.id);
             heartBtn.classList.remove("is-liked");
             heartBtn.setAttribute("aria-pressed", "false");
+            persistState();
             if (activeFilter === "saved") renderVisiblePosts();
         } else {
             savedIds.add(post.id);
             heartBtn.classList.add("is-liked");
             heartBtn.setAttribute("aria-pressed", "true");
+            persistState();
         }
     });
 
@@ -267,7 +327,8 @@ async function handleEditPost(post, titleEl, cardEl, editBtn) {
         const updatedPost = await response.json();
         titleEl.textContent = updatedPost.title;
         post.title = updatedPost.title;
-        editedIds.add(post.id);
+        editedTitles.set(post.id, updatedPost.title);
+        persistState();
         cardEl.classList.add("is-edited", "just-updated");
         setTimeout(() => cardEl.classList.remove("just-updated"), 900);
 
@@ -305,8 +366,10 @@ async function handleDeletePost(postId, cardEl, deleteBtn) {
         }
 
         allPosts = allPosts.filter((p) => p.id !== postId);
-        editedIds.delete(postId);
+        deletedIds.add(postId);
+        editedTitles.delete(postId);
         savedIds.delete(postId);
+        persistState();
 
         cardEl.classList.add("is-removing");
         showToast(`Post #${postId} deleted`);
@@ -403,22 +466,11 @@ resetFilterBtn.addEventListener("click", () => {
     tabButtons[0].click();
 });
 
-// --- Toggle Squash (#1) ---
+// --- Light / Dark Theme Switch ---
 themeToggle.addEventListener("click", () => {
     const isDark = document.documentElement.getAttribute("data-theme") === "dark";
-    themeToggle.classList.remove("is-squashing", "is-squashing-back");
-    void themeToggle.offsetWidth;
-
-    if (isDark) {
-        document.documentElement.removeAttribute("data-theme");
-        themeToggle.classList.remove("is-on");
-        themeToggle.classList.add("is-squashing-back");
-        themeToggle.setAttribute("aria-checked", "false");
-    } else {
-        document.documentElement.setAttribute("data-theme", "dark");
-        themeToggle.classList.add("is-on", "is-squashing");
-        themeToggle.setAttribute("aria-checked", "true");
-    }
+    applyTheme(isDark ? "light" : "dark");
+    persistState();
 });
 
 // Initialize pill position & fetch posts

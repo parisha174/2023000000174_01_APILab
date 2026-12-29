@@ -286,7 +286,7 @@ body {
     color: var(--ink);
 }
 
-/* Toggle Squash (#1) */
+/* Light / Dark Theme Switch */
 .theme-toggle {
     border: none;
     background: transparent;
@@ -298,53 +298,65 @@ body {
 
 .toggle-track {
     position: relative;
-    width: 54px;
-    height: 30px;
+    width: 60px;
+    height: 32px;
     border-radius: 999px;
-    background: #d4d4dc;
+    background: var(--pill-bg);
     border: 1px solid var(--border);
-    padding: 3px;
-    transition: background-color 0.34s var(--spring);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 7px;
+    transition: background-color 0.28s var(--spring), border-color 0.28s ease;
 }
 
-.theme-toggle.is-on .toggle-track {
-    background: #22c55e;
-    border-color: #16a34a;
+.toggle-icon {
+    position: relative;
+    z-index: 2;
+    width: 16px;
+    height: 16px;
+    display: grid;
+    place-items: center;
+    transition: color 0.25s ease, opacity 0.25s ease;
+}
+
+.toggle-sun {
+    color: #d97706;
+    opacity: 1;
+}
+
+.toggle-moon {
+    color: var(--faint);
+    opacity: 0.7;
+}
+
+.theme-toggle.is-on .toggle-sun {
+    color: var(--faint);
+    opacity: 0.55;
+}
+
+.theme-toggle.is-on .toggle-moon {
+    color: #f8fafc;
+    opacity: 1;
 }
 
 .toggle-thumb {
-    display: block;
-    width: 22px;
-    height: 22px;
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    z-index: 1;
+    width: 24px;
+    height: 24px;
     border-radius: 999px;
-    background: #ffffff;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
+    background: var(--surface);
+    box-shadow: 0 2px 6px rgba(9, 9, 11, 0.16);
     transform: translateX(0);
-    transition: transform 0.38s var(--bounce);
+    transition: transform 0.32s var(--spring), background-color 0.28s ease;
 }
 
 .theme-toggle.is-on .toggle-thumb {
-    transform: translateX(24px);
-}
-
-.theme-toggle.is-squashing .toggle-thumb {
-    animation: thumbSquash 0.36s var(--spring);
-}
-
-.theme-toggle.is-squashing-back .toggle-thumb {
-    animation: thumbSquashBack 0.36s var(--spring);
-}
-
-@keyframes thumbSquash {
-    0% { transform: translateX(0) scaleX(1) scaleY(1); }
-    40% { transform: translateX(12px) scaleX(1.42) scaleY(0.84); }
-    100% { transform: translateX(24px) scaleX(1) scaleY(1); }
-}
-
-@keyframes thumbSquashBack {
-    0% { transform: translateX(24px) scaleX(1) scaleY(1); }
-    40% { transform: translateX(12px) scaleX(1.42) scaleY(0.84); }
-    100% { transform: translateX(0) scaleX(1) scaleY(1); }
+    transform: translateX(28px);
+    background: #2e2e38;
 }
 
 /* Main Grid */
