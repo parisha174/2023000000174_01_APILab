@@ -198,7 +198,15 @@ function renderVisiblePosts(animateFirstBatch = false) {
         const card = createPostCard(post);
         if (animateFirstBatch && index < 9) {
             card.classList.add("handoff-in");
-            card.style.animationDelay = `${index * 32}ms`;
+            card.style.animationDelay = `${index * 28}ms`;
+            card.addEventListener(
+                "animationend",
+                () => {
+                    card.classList.remove("handoff-in");
+                    card.style.animationDelay = "";
+                },
+                { once: true }
+            );
         }
         fragment.appendChild(card);
     });
@@ -538,6 +546,11 @@ toastUndoBtn.addEventListener("click", () => {
     const restoredCard = postsGrid.querySelector(`[data-post-id="${snap.post.id}"]`);
     if (restoredCard) {
         restoredCard.classList.add("handoff-in");
+        restoredCard.addEventListener(
+            "animationend",
+            () => restoredCard.classList.remove("handoff-in"),
+            { once: true }
+        );
     }
     animateCardReflow(beforePositions, "restore");
     showToast(`Restored post #${snap.post.id}`);
@@ -718,9 +731,51 @@ themeToggle.addEventListener("pointerleave", () => {
 
 themeToggle.addEventListener("click", () => {
     const nextTheme = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
-    applyTheme(nextTheme);
-    persistState();
-    themeLiquid.moveTo(getActiveThemeIcon(), false);
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    if (!document.startViewTransition || reduced) {
+        applyTheme(nextTheme);
+        persistState();
+        themeLiquid.moveTo(getActiveThemeIcon(), false);
+        return;
+    }
+
+    const rect = themeToggle.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    const endRadius = Math.hypot(
+        Math.max(x, window.innerWidth - x),
+        Math.max(y, window.innerHeight - y)
+    );
+
+    document.documentElement.classList.add("vt-running");
+    const transition = document.startViewTransition(() => {
+        applyTheme(nextTheme);
+        persistState();
+        themeLiquid.moveTo(getActiveThemeIcon(), true);
+    });
+
+    transition.ready
+        .then(() => {
+            document.documentElement.animate(
+                {
+                    clipPath: [
+                        `circle(0px at ${x}px ${y}px)`,
+                        `circle(${endRadius}px at ${x}px ${y}px)`,
+                    ],
+                },
+                {
+                    duration: 380,
+                    easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+                    pseudoElement: "::view-transition-new(root)",
+                }
+            );
+        })
+        .catch(() => {});
+
+    transition.finished.finally(() => {
+        document.documentElement.classList.remove("vt-running");
+    });
 });
 
 window.addEventListener("resize", () => {

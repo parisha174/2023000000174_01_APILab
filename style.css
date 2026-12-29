@@ -83,6 +83,28 @@ body {
     -webkit-font-smoothing: antialiased;
 }
 
+/* Optimized Circular View Transition Theme Ripple */
+::view-transition-old(root),
+::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+    z-index: 1;
+}
+
+::view-transition-new(root) {
+    z-index: 999;
+}
+
+/* Temporarily pause expensive backdrop blur during the 380ms ripple for locked 60-120fps */
+html.vt-running .header {
+    background-color: var(--bg);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
 /* Header */
 .header {
     position: sticky;
@@ -416,7 +438,7 @@ body {
     gap: 22px;
 }
 
-/* Card with In-Place Scale Hover + Cursor Spotlight (no generic push-up) */
+/* Card with In-Place Scale Hover + Cursor Spotlight (GPU-lightweight for 100 cards) */
 .post-card {
     position: relative;
     z-index: 1;
@@ -431,12 +453,13 @@ body {
     box-shadow: var(--shadow-rest);
     overflow: hidden;
     transform-origin: center center;
-    will-change: transform, box-shadow;
+    content-visibility: auto;
+    contain-intrinsic-size: 330px 265px;
     transition:
-        transform 0.46s var(--spring),
-        border-color 0.24s ease,
-        box-shadow 0.44s var(--spring-settle),
-        opacity 0.3s ease;
+        transform 0.42s var(--spring),
+        border-color 0.22s ease,
+        box-shadow 0.4s var(--spring-settle),
+        opacity 0.28s ease;
 }
 
 .post-card::before {
@@ -654,13 +677,12 @@ mark.match {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    will-change: transform;
     transition:
-        transform 0.48s var(--bounce),
-        background-color 0.24s ease,
-        border-color 0.24s ease,
-        color 0.24s ease,
-        box-shadow 0.32s ease;
+        transform 0.44s var(--bounce),
+        background-color 0.22s ease,
+        border-color 0.22s ease,
+        color 0.22s ease,
+        box-shadow 0.28s ease;
 }
 
 .btn:active:not(:disabled) {
