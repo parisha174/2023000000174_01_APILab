@@ -19,9 +19,26 @@ async function fetchPosts() {
                 <button type="button" class="btn btn-delete">Delete</button>
             </div>
         `;
-        card.querySelector(".post-title").textContent = post.title;
+        const titleEl = card.querySelector(".post-title");
+        titleEl.textContent = post.title;
         card.querySelector(".post-body").textContent = post.body;
+        card.querySelector(".btn-edit").addEventListener("click", () => handleEdit(post, titleEl));
         postsGrid.appendChild(card);
     });
+}
+
+async function handleEdit(post, titleEl) {
+    const next = prompt("Enter a new title for this post:", titleEl.textContent);
+    if (next === null || !next.trim()) return;
+    const res = await fetch(`${API_URL}/${post.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json; charset=UTF-8" },
+        body: JSON.stringify({ id: post.id, title: next.trim(), body: post.body, userId: post.userId }),
+    });
+    if (res.ok) {
+        const updated = await res.json();
+        titleEl.textContent = updated.title;
+        post.title = updated.title;
+    }
 }
 fetchPosts();
