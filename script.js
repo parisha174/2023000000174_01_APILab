@@ -146,14 +146,13 @@ async function fetchPosts() {
             throw new Error(`Could not load posts (HTTP ${response.status})`);
         }
         const fetched = await response.json();
-        rawApiPosts = fetched;
+        rawApiPosts = fetched.map((post) => ({ ...post }));
         allPosts = fetched
             .filter((post) => !deletedIds.has(post.id))
-            .map((post) =>
-                editedTitles.has(post.id)
-                    ? { ...post, title: editedTitles.get(post.id) }
-                    : post
-            );
+            .map((post) => ({
+                ...post,
+                title: editedTitles.has(post.id) ? editedTitles.get(post.id) : post.title,
+            }));
         renderVisiblePosts(true);
     } catch (error) {
         postsGrid.innerHTML = "";
