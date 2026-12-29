@@ -485,11 +485,13 @@ async function handleEditPost(post, titleEl, cardEl, editBtn) {
         cardEl.classList.add("is-edited", "just-updated");
         setTimeout(() => cardEl.classList.remove("just-updated"), 900);
 
+        editBtn.classList.remove("is-busy");
+        editBtn.classList.add("is-saved");
         labelEl.textContent = "Saved";
         showToast(`Updated #${post.id}`);
 
         setTimeout(() => {
-            editBtn.classList.remove("is-busy");
+            editBtn.classList.remove("is-saved");
             editBtn.disabled = false;
             labelEl.textContent = "Edit";
         }, 420);

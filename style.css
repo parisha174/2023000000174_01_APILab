@@ -740,9 +740,9 @@ mark.match {
     position: absolute;
     inset: 0;
     z-index: 1;
-    transform-origin: left center;
-    transform: scaleX(0);
+    opacity: 0;
     pointer-events: none;
+    transform: translate3d(-100%, 0, 0);
 }
 
 .btn:focus-visible,
@@ -769,11 +769,32 @@ mark.match {
 }
 
 .btn-edit .btn-progress {
-    background: #16a34a;
+    background: linear-gradient(
+        105deg,
+        transparent 15%,
+        rgba(255, 255, 255, 0.24) 50%,
+        transparent 85%
+    );
+}
+
+[data-theme="dark"] .btn-edit .btn-progress {
+    background: linear-gradient(
+        105deg,
+        transparent 15%,
+        rgba(9, 9, 11, 0.16) 50%,
+        transparent 85%
+    );
 }
 
 .btn-edit.is-busy .btn-progress {
-    animation: progressSweep 0.65s var(--spring) forwards;
+    opacity: 1;
+    animation: btnShimmer 0.9s linear infinite;
+}
+
+.btn-edit.is-saved {
+    background-color: #16a34a;
+    border-color: #16a34a;
+    color: #ffffff;
 }
 
 .btn-delete {
@@ -789,23 +810,29 @@ mark.match {
     box-shadow: 0 10px 20px -10px rgba(225, 29, 72, 0.55);
 }
 
-.btn-delete .btn-progress {
-    background: var(--del-hover);
+.btn-delete.is-busy {
+    background-color: var(--del-hover);
+    border-color: var(--del-hover);
+    color: #ffffff;
 }
 
-.btn-delete.is-busy {
-    color: #ffffff;
-    border-color: var(--del-hover);
+.btn-delete .btn-progress {
+    background: linear-gradient(
+        105deg,
+        transparent 15%,
+        rgba(255, 255, 255, 0.28) 50%,
+        transparent 85%
+    );
 }
 
 .btn-delete.is-busy .btn-progress {
-    animation: progressSweep 0.55s var(--spring) forwards;
+    opacity: 1;
+    animation: btnShimmer 0.85s linear infinite;
 }
 
-@keyframes progressSweep {
-    0% { transform: scaleX(0.08); }
-    65% { transform: scaleX(0.84); }
-    100% { transform: scaleX(1); }
+@keyframes btnShimmer {
+    from { transform: translate3d(-100%, 0, 0); }
+    to { transform: translate3d(100%, 0, 0); }
 }
 
 /* Skeleton Handoff (#5) */
