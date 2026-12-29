@@ -20,6 +20,10 @@ const tabPill = document.getElementById("tab-pill");
 const tabButtons = Array.from(tabGroup.querySelectorAll(".tab-btn"));
 
 const themeToggle = document.getElementById("theme-toggle");
+const toggleTrack = themeToggle.querySelector(".toggle-track");
+const toggleThumb = themeToggle.querySelector(".toggle-thumb");
+const toggleSun = themeToggle.querySelector(".toggle-sun");
+const toggleMoon = themeToggle.querySelector(".toggle-moon");
 
 const STORAGE_KEY = "post_dashboard_state_v1";
 
@@ -73,11 +77,7 @@ function persistState() {
     }
 }
 
-function applyTheme(theme, animate = false) {
-    if (animate) {
-        themeToggle.classList.remove("moving-right", "moving-left");
-        themeToggle.classList.add(theme === "dark" ? "moving-right" : "moving-left");
-    }
+function applyTheme(theme) {
     if (theme === "dark") {
         document.documentElement.setAttribute("data-theme", "dark");
         themeToggle.classList.add("is-on");
@@ -89,7 +89,7 @@ function applyTheme(theme, animate = false) {
     }
 }
 
-applyTheme(persisted.theme, false);
+applyTheme(persisted.theme);
 updateResetButtonVisibility();
 
 function showToast(message, options = {}) {
@@ -562,35 +562,123 @@ resetDataBtn.addEventListener("click", () => {
     showToast("All 100 original posts restored");
 });
 
-// --- Tab Pill Glide (#4) ---
-let currentTabIndex = 0;
+// --- 2-Edge Liquid Spring Pill Controller (leading edge leaps ahead, trailing edge stretches & catches up) ---
+function createLiquidPill(pillEl, containerEl) {
+    let left = 0, right = 0;
+    let vLeft = 0, vRight = 0;
+    let targetLeft = 0, targetRight = 0;
+    let rafId = null;
+    let lastTime = 0;
+    let initialized = false;
 
-function positionTabPill(targetBtn, animate = true) {
-    const groupRect = tabGroup.getBoundingClientRect();
-    const btnRect = targetBtn.getBoundingClientRect();
-    const left = btnRect.left - groupRect.left;
-    const right = groupRect.right - btnRect.right;
-
-    if (!animate) {
-        tabPill.style.transition = "none";
-        tabPill.style.left = `${left}px`;
-        tabPill.style.right = `${right}px`;
-        tabPill.offsetHeight; // force reflow
-        tabPill.style.transition = "";
-        return;
+    function measure(targetEl) {
+        const cRect = containerEl.getBoundingClientRect();
+        const tRect = targetEl.getBoundingClientRect();
+        const borderLeft = containerEl.clientLeft || 0;
+        return {
+            l: tRect.left - cRect.left - borderLeft,
+            r: tRect.right - cRect.left - borderLeft,
+        };
     }
 
-    tabPill.style.left = `${left}px`;
-    tabPill.style.right = `${right}px`;
+    function applyGeometry(l, r) {
+        const w = Math.max(0, r - l);
+        pillEl.style.transform = `translate3d(${l.toFixed(2)}px, 0, 0)`;
+        pillEl.style.width = `${w.toFixed(2)}px`;
+    }
+
+    function step(now) {
+        const dt = Math.min(0.032, (now - lastTime) / 1000 || 0.016);
+        lastTime = now;
+
+        const movingRight = targetRight > right || targetLeft > left;
+        const kLead = 420;
+        const dLead = 27;
+        const kTrail = 155;
+        const dTrail = 20;
+
+        const kL = movingRight ? kTrail : kLead;
+        const dL = movingRight ? dTrail : dLead;
+        const kR = movingRight ? kLead : kTrail;
+        const dR = movingRight ? dLead : dTrail;
+
+        const aL = (targetLeft - left) * kL - vLeft * dL;
+        const aR = (targetRight - right) * kR - vRight * dR;
+
+        vLeft += aL * dt;
+        vRight += aR * dt;
+        left += vLeft * dt;
+        right += vRight * dt;
+
+        // Keep pill width at least 24px so edges never invert
+        if (right - left < 24) {
+            const mid = (left + right) / 2;
+            left = mid - 12;
+            right = mid + 12;
+        }
+
+        applyGeometry(left, right);
+
+        const settled =
+            Math.abs(targetLeft - left) < 0.25 &&
+            Math.abs(targetRight - right) < 0.25 &&
+            Math.abs(vLeft) < 0.5 &&
+            Math.abs(vRight) < 0.5;
+
+        if (settled) {
+            left = targetLeft;
+            right = targetRight;
+            vLeft = 0;
+            vRight = 0;
+            applyGeometry(left, right);
+            rafId = null;
+        } else {
+            rafId = requestAnimationFrame(step);
+        }
+    }
+
+    function moveTo(targetEl, immediate = false) {
+        const { l, r } = measure(targetEl);
+        targetLeft = l;
+        targetRight = r;
+
+        if (immediate || !initialized || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+            if (rafId) {
+                cancelAnimationFrame(rafId);
+                rafId = null;
+            }
+            left = l;
+            right = r;
+            vLeft = 0;
+            vRight = 0;
+            initialized = true;
+            applyGeometry(left, right);
+            return;
+        }
+
+        if (!rafId) {
+            lastTime = performance.now();
+            rafId = requestAnimationFrame(step);
+        }
+    }
+
+    return { moveTo };
 }
 
-tabButtons.forEach((btn, idx) => {
-    btn.addEventListener("click", () => {
-        if (idx === currentTabIndex) return;
-        const dir = idx > currentTabIndex ? "moving-right" : "moving-left";
-        tabPill.classList.remove("moving-right", "moving-left");
-        tabPill.classList.add(dir);
+// --- Tab Pill Glide (All | Edited | Saved) — glides on hover & settles on active ---
+let currentTabIndex = 0;
+const tabLiquid = createLiquidPill(tabPill, tabGroup);
 
+tabButtons.forEach((btn, idx) => {
+    btn.addEventListener("pointerenter", () => {
+        tabLiquid.moveTo(btn, false);
+    });
+
+    btn.addEventListener("click", () => {
+        if (idx === currentTabIndex) {
+            tabLiquid.moveTo(btn, false);
+            return;
+        }
         tabButtons.forEach((b) => {
             b.classList.remove("is-active");
             b.setAttribute("aria-selected", "false");
@@ -600,13 +688,44 @@ tabButtons.forEach((btn, idx) => {
 
         currentTabIndex = idx;
         activeFilter = btn.dataset.filter;
-        positionTabPill(btn, true);
+        tabLiquid.moveTo(btn, false);
         renderVisiblePosts();
     });
 });
 
+tabGroup.addEventListener("pointerleave", () => {
+    tabLiquid.moveTo(tabButtons[currentTabIndex], false);
+});
+
+// --- Theme Toggle Liquid Pill (Sun | Moon) — same hover-glide + zero-lag instant theme swap ---
+const themeLiquid = createLiquidPill(toggleThumb, toggleTrack);
+
+function getActiveThemeIcon() {
+    return document.documentElement.getAttribute("data-theme") === "dark" ? toggleMoon : toggleSun;
+}
+
+toggleSun.addEventListener("pointerenter", () => {
+    themeLiquid.moveTo(toggleSun, false);
+});
+
+toggleMoon.addEventListener("pointerenter", () => {
+    themeLiquid.moveTo(toggleMoon, false);
+});
+
+themeToggle.addEventListener("pointerleave", () => {
+    themeLiquid.moveTo(getActiveThemeIcon(), false);
+});
+
+themeToggle.addEventListener("click", () => {
+    const nextTheme = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+    applyTheme(nextTheme);
+    persistState();
+    themeLiquid.moveTo(getActiveThemeIcon(), false);
+});
+
 window.addEventListener("resize", () => {
-    positionTabPill(tabButtons[currentTabIndex], false);
+    tabLiquid.moveTo(tabButtons[currentTabIndex], true);
+    themeLiquid.moveTo(getActiveThemeIcon(), true);
 });
 
 // --- Search Expand (#8) ---
@@ -683,47 +802,9 @@ resetFilterBtn.addEventListener("click", () => {
     tabButtons[0].click();
 });
 
-// --- Light / Dark Theme Switch with smooth circular View Transition ripple ---
-themeToggle.addEventListener("click", () => {
-    const nextTheme = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-    if (!document.startViewTransition || reduced) {
-        applyTheme(nextTheme, true);
-        persistState();
-        return;
-    }
-
-    const rect = themeToggle.getBoundingClientRect();
-    const x = rect.left + rect.width / 2;
-    const y = rect.top + rect.height / 2;
-    const endRadius = Math.hypot(
-        Math.max(x, window.innerWidth - x),
-        Math.max(y, window.innerHeight - y)
-    );
-
-    const transition = document.startViewTransition(() => {
-        applyTheme(nextTheme, true);
-        persistState();
-    });
-
-    transition.ready.then(() => {
-        document.documentElement.animate(
-            {
-                clipPath: [
-                    `circle(0px at ${x}px ${y}px)`,
-                    `circle(${endRadius}px at ${x}px ${y}px)`,
-                ],
-            },
-            {
-                duration: 460,
-                easing: "cubic-bezier(0.22, 1, 0.36, 1)",
-                pseudoElement: "::view-transition-new(root)",
-            }
-        );
-    });
+// Initialize liquid pill positions & fetch posts
+requestAnimationFrame(() => {
+    tabLiquid.moveTo(tabButtons[0], true);
+    themeLiquid.moveTo(getActiveThemeIcon(), true);
 });
-
-// Initialize pill position & fetch posts
-requestAnimationFrame(() => positionTabPill(tabButtons[0], false));
 fetchPosts();
