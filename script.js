@@ -10,6 +10,7 @@ const toastEl = document.getElementById("toast");
 const toastTextEl = document.getElementById("toast-text");
 const toastUndoBtn = document.getElementById("toast-undo");
 
+const headerControls = document.querySelector(".header-controls");
 const searchWrap = document.getElementById("search-wrap");
 const searchToggle = document.getElementById("search-toggle");
 const searchInput = document.getElementById("search-input");
@@ -608,7 +609,7 @@ function restoreAllOriginalPosts() {
     allPosts = rawApiPosts.map((p) => ({ ...p }));
     searchInput.value = "";
     searchQuery = "";
-    searchWrap.classList.remove("is-open");
+    setSearchOpen(false);
     if (currentTabIndex !== 0) {
         tabButtons[0].click();
     } else {
@@ -840,21 +841,26 @@ window.addEventListener("resize", () => {
     themeLiquid.moveTo(getActiveThemeIcon(), true);
 });
 
+function setSearchOpen(open) {
+    searchWrap.classList.toggle("is-open", open);
+    headerControls.classList.toggle("search-open", open);
+}
+
 // --- Search Expand (#8) ---
 function collapseSearchIfEmpty() {
     if (!searchInput.value.trim()) {
         searchInput.value = "";
         searchQuery = "";
-        searchWrap.classList.remove("is-open");
+        setSearchOpen(false);
     }
 }
 
 searchToggle.addEventListener("click", () => {
     if (!searchWrap.classList.contains("is-open")) {
-        searchWrap.classList.add("is-open");
-        setTimeout(() => searchInput.focus(), 140);
+        setSearchOpen(true);
+        setTimeout(() => searchInput.focus(), 180);
     } else if (!searchInput.value.trim()) {
-        searchWrap.classList.remove("is-open");
+        setSearchOpen(false);
     } else {
         searchInput.focus();
     }
@@ -878,9 +884,10 @@ searchInput.addEventListener("blur", () => {
 
 searchInput.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
+        clearTimeout(searchDebounceTimer);
         searchInput.value = "";
         searchQuery = "";
-        searchWrap.classList.remove("is-open");
+        setSearchOpen(false);
         searchInput.blur();
         renderVisiblePosts();
     }
@@ -898,8 +905,8 @@ document.addEventListener("keydown", (e) => {
         const tag = document.activeElement?.tagName;
         if (tag === "INPUT" || tag === "TEXTAREA") return;
         e.preventDefault();
-        searchWrap.classList.add("is-open");
-        setTimeout(() => searchInput.focus(), 140);
+        setSearchOpen(true);
+        setTimeout(() => searchInput.focus(), 180);
     }
 });
 
@@ -907,7 +914,7 @@ searchClear.addEventListener("click", () => {
     clearTimeout(searchDebounceTimer);
     searchInput.value = "";
     searchQuery = "";
-    searchWrap.classList.remove("is-open");
+    setSearchOpen(false);
     renderVisiblePosts();
 });
 
@@ -919,7 +926,7 @@ resetFilterBtn.addEventListener("click", () => {
     clearTimeout(searchDebounceTimer);
     searchInput.value = "";
     searchQuery = "";
-    searchWrap.classList.remove("is-open");
+    setSearchOpen(false);
     if (currentTabIndex !== 0) {
         tabButtons[0].click();
     } else {

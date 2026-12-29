@@ -208,13 +208,14 @@ html.vt-running .header {
 }
 
 .header-controls {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 12px;
     flex-wrap: wrap;
 }
 
-/* Search Expand (#8) with visible "/" shortcut hint */
+/* Search Expand (#8) — unified, reflow-free icon anchor & silky unroll */
 .search-wrap {
     position: relative;
     display: flex;
@@ -226,39 +227,38 @@ html.vt-running .header {
     border: 1.5px solid var(--border);
     overflow: hidden;
     transition:
-        width 0.46s var(--liquid),
-        transform 0.36s var(--bounce),
-        border-color 0.22s ease,
-        box-shadow 0.28s ease;
+        width 0.5s cubic-bezier(0.16, 1, 0.3, 1),
+        border-color 0.25s ease,
+        box-shadow 0.35s ease,
+        transform 0.32s cubic-bezier(0.16, 1, 0.3, 1);
     box-shadow: var(--shadow-rest);
 }
 
 .search-wrap.is-open {
-    width: 262px;
+    width: 268px;
     border-color: var(--border-hover);
     box-shadow: var(--search-shadow);
 }
 
 .search-toggle {
-    flex: 0 0 auto;
+    flex: 0 0 40px;
+    width: 40px;
     height: 37px;
-    padding: 0 10px 0 13px;
+    padding: 0;
     border: none;
     background: transparent;
     color: var(--ink);
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
+    display: grid;
+    place-items: center;
     cursor: pointer;
-    transition: padding 0.32s var(--liquid);
 }
 
-.search-wrap.is-open .search-toggle {
-    padding: 0 6px 0 13px;
-    gap: 0;
-}
-
+/* Positioned absolutely so hiding "/" causes zero inner layout shift */
 .search-kbd {
+    position: absolute;
+    right: 9px;
+    top: 50%;
+    transform: translateY(-50%) scale(1);
     font-family: inherit;
     font-size: 11.5px;
     font-weight: 700;
@@ -268,17 +268,13 @@ html.vt-running .header {
     border: 1px solid var(--border);
     border-radius: 6px;
     padding: 4px 7px;
-    transition: opacity 0.18s ease, transform 0.24s var(--spring), max-width 0.24s ease, padding 0.24s ease;
-    max-width: 28px;
-    overflow: hidden;
+    pointer-events: none;
+    transition: opacity 0.16s ease, transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .search-wrap.is-open .search-kbd {
     opacity: 0;
-    transform: scale(0.7);
-    max-width: 0;
-    padding: 0;
-    border-width: 0;
+    transform: translateY(-50%) scale(0.75);
 }
 
 .search-input {
@@ -291,10 +287,14 @@ html.vt-running .header {
     font-family: inherit;
     font-size: 14px;
     font-weight: 500;
-    padding: 0 6px 0 2px;
+    padding: 0 6px 0 0;
     opacity: 0;
     transform: translateX(8px);
-    transition: opacity 0.24s ease 0.08s, transform 0.34s var(--spring) 0.06s;
+    transition: opacity 0.26s ease 0.12s, transform 0.38s cubic-bezier(0.16, 1, 0.3, 1) 0.08s;
+}
+
+.search-wrap:not(.is-open) .search-input {
+    transition: opacity 0.12s ease, transform 0.18s ease;
 }
 
 .search-wrap.is-open .search-input {
@@ -319,8 +319,12 @@ html.vt-running .header {
     cursor: pointer;
     opacity: 0;
     pointer-events: none;
-    transform: scale(0.7);
-    transition: opacity 0.18s ease, transform 0.24s var(--bounce), background-color 0.15s ease;
+    transform: scale(0.75);
+    transition: opacity 0.2s ease 0.12s, transform 0.28s cubic-bezier(0.16, 1, 0.3, 1) 0.1s, background-color 0.15s ease;
+}
+
+.search-wrap:not(.is-open) .search-clear {
+    transition: opacity 0.1s ease, transform 0.14s ease;
 }
 
 .search-wrap.is-open .search-clear {
@@ -973,30 +977,57 @@ mark.match {
 
     .header-controls {
         width: 100%;
+        height: 38px;
         gap: 8px;
-        justify-content: space-between;
+        flex-wrap: nowrap;
+        justify-content: flex-end;
+        padding-left: 46px;
     }
 
-    /* Hide "/" keyboard hint on mobile so all 3 controls fit cleanly on 1 row */
+    /* Out-of-flow absolute overlay expand on mobile: zero header/sibling reflow, crisp full border */
     .search-wrap {
-        width: 38px;
+        position: absolute;
+        left: 0;
+        top: 1px;
+        z-index: 12;
+        width: 36px;
         height: 36px;
+        box-shadow: none;
+        transition:
+            width 0.52s cubic-bezier(0.16, 1, 0.3, 1),
+            border-color 0.25s ease,
+            background-color 0.25s ease;
+    }
+
+    .search-wrap.is-open {
+        width: 100%;
         box-shadow: none;
     }
 
     .search-toggle {
-        padding: 0 10px;
-        gap: 0;
+        flex: 0 0 36px;
+        width: 36px;
+        height: 34px;
     }
 
     .search-kbd {
         display: none;
     }
 
-    .search-wrap.is-open {
-        flex: 1 1 100%;
-        width: 100%;
-        order: -1;
+    .header-controls .tab-group,
+    .header-controls .theme-toggle {
+        transition: opacity 0.26s ease, transform 0.36s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .header-controls.search-open .tab-group,
+    .header-controls.search-open .theme-toggle {
+        opacity: 0;
+        transform: scale(0.95);
+        pointer-events: none;
+    }
+
+    .header-controls .tab-group {
+        margin-right: auto;
     }
 
     .tab-btn {
