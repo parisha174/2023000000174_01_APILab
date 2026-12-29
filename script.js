@@ -23,6 +23,7 @@ async function fetchPosts() {
         titleEl.textContent = post.title;
         card.querySelector(".post-body").textContent = post.body;
         card.querySelector(".btn-edit").addEventListener("click", () => handleEdit(post, titleEl));
+        card.querySelector(".btn-delete").addEventListener("click", () => handleDelete(post.id, card));
         postsGrid.appendChild(card);
     });
 }
@@ -39,6 +40,13 @@ async function handleEdit(post, titleEl) {
         const updated = await res.json();
         titleEl.textContent = updated.title;
         post.title = updated.title;
+    }
+}
+
+async function handleDelete(postId, cardEl) {
+    const res = await fetch(`${API_URL}/${postId}`, { method: "DELETE" });
+    if (res.ok) {
+        cardEl.remove();
     }
 }
 fetchPosts();
