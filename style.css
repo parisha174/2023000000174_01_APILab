@@ -80,8 +80,22 @@ body {
     color: var(--ink);
     line-height: 1.6;
     min-height: 100vh;
-    transition: background-color 0.22s ease, color 0.22s ease;
     -webkit-font-smoothing: antialiased;
+}
+
+/* Circular View Transition theme ripple */
+::view-transition-old(root),
+::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+    z-index: 1;
+}
+
+::view-transition-new(root) {
+    z-index: 999;
 }
 
 /* Header */
@@ -93,7 +107,6 @@ body {
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
     border-bottom: 1px solid var(--border);
-    transition: background-color 0.22s ease, border-color 0.22s ease;
 }
 
 .header-inner {
@@ -453,9 +466,10 @@ body {
     gap: 22px;
 }
 
-/* Card with Rich Hover Animation + Cursor Spotlight */
+/* Card with In-Place Scale Hover + Cursor Spotlight (no generic push-up) */
 .post-card {
     position: relative;
+    z-index: 1;
     background-color: var(--surface);
     border: 1.5px solid var(--border);
     border-radius: 16px;
@@ -466,12 +480,13 @@ body {
     gap: 20px;
     box-shadow: var(--shadow-rest);
     overflow: hidden;
+    transform-origin: center center;
     will-change: transform, box-shadow;
     transition:
-        transform 0.52s var(--spring-settle),
-        border-color 0.26s ease,
-        box-shadow 0.48s var(--spring-settle),
-        opacity 0.32s ease;
+        transform 0.46s var(--spring),
+        border-color 0.24s ease,
+        box-shadow 0.44s var(--spring-settle),
+        opacity 0.3s ease;
 }
 
 .post-card::before {
@@ -489,7 +504,8 @@ body {
 }
 
 .post-card:hover {
-    transform: translateY(-7px) scale(1.012);
+    z-index: 4;
+    transform: scale(1.032);
     border-color: var(--border-hover);
     box-shadow: var(--shadow-hover);
 }
