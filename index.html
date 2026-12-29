@@ -5,16 +5,66 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Post Dashboard</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
 </head>
 
 <body>
     <header class="header">
-        <h1>Post Dashboard</h1>
+        <div class="header-inner">
+            <div class="header-left">
+                <h1>Post Dashboard</h1>
+                <span id="post-count" class="count-pill">Loading...</span>
+            </div>
+
+            <div class="header-controls">
+                <!-- Search Expand (#8) -->
+                <div class="search-wrap" id="search-wrap">
+                    <button type="button" class="search-toggle" id="search-toggle" aria-label="Search posts">
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="11" cy="11" r="7.5"></circle>
+                            <line x1="20.5" y1="20.5" x2="16.4" y2="16.4"></line>
+                        </svg>
+                    </button>
+                    <input type="text" id="search-input" class="search-input" placeholder="Search posts..." aria-label="Search posts">
+                    <button type="button" id="search-clear" class="search-clear" aria-label="Clear search">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+                            <line x1="18" y1="6" x2="6" y2="18"></line>
+                            <line x1="6" y1="6" x2="18" y2="18"></line>
+                        </svg>
+                    </button>
+                </div>
+
+                <!-- Tab Pill Glide (#4) -->
+                <div class="tab-group" id="tab-group" role="tablist" aria-label="Filter posts">
+                    <div class="tab-pill" id="tab-pill" aria-hidden="true"></div>
+                    <button type="button" class="tab-btn is-active" data-filter="all" role="tab" aria-selected="true">All</button>
+                    <button type="button" class="tab-btn" data-filter="edited" role="tab" aria-selected="false">Edited</button>
+                    <button type="button" class="tab-btn" data-filter="saved" role="tab" aria-selected="false">Saved</button>
+                </div>
+
+                <!-- Toggle Squash (#1) -->
+                <button type="button" class="theme-toggle" id="theme-toggle" role="switch" aria-checked="false" aria-label="Toggle dark mode" title="Toggle theme">
+                    <span class="toggle-track">
+                        <span class="toggle-thumb"></span>
+                    </span>
+                </button>
+            </div>
+        </div>
     </header>
+
     <main class="main">
-        <div id="posts-grid" class="posts-grid"></div>
+        <section id="posts-grid" class="posts-grid" aria-label="Posts list"></section>
+        <div id="empty-state" class="empty-state" hidden>
+            <p id="empty-text">No posts match your view.</p>
+            <button type="button" id="reset-filter-btn" class="reset-btn">Show all posts</button>
+        </div>
     </main>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
     <script src="script.js"></script>
 </body>
 

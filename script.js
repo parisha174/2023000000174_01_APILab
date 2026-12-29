@@ -1,52 +1,426 @@
 const API_URL = "https://jsonplaceholder.typicode.com/posts";
-const postsGrid = document.getElementById("posts-grid");
 
-async function fetchPosts() {
-    const res = await fetch(API_URL);
-    if (!res.ok) throw new Error("Failed to load posts");
-    const posts = await res.json();
+const postsGrid = document.getElementById("posts-grid");
+const postCountEl = document.getElementById("post-count");
+const emptyStateEl = document.getElementById("empty-state");
+const emptyTextEl = document.getElementById("empty-text");
+const resetFilterBtn = document.getElementById("reset-filter-btn");
+const toastEl = document.getElementById("toast");
+
+const searchWrap = document.getElementById("search-wrap");
+const searchToggle = document.getElementById("search-toggle");
+const searchInput = document.getElementById("search-input");
+const searchClear = document.getElementById("search-clear");
+
+const tabGroup = document.getElementById("tab-group");
+const tabPill = document.getElementById("tab-pill");
+const tabButtons = Array.from(tabGroup.querySelectorAll(".tab-btn"));
+
+const themeToggle = document.getElementById("theme-toggle");
+
+let allPosts = [];
+const editedIds = new Set();
+const savedIds = new Set();
+let activeFilter = "all";
+let searchQuery = "";
+let toastTimer = null;
+
+function showToast(message, isError = false) {
+    toastEl.textContent = message;
+    toastEl.className = isError ? "toast is-visible is-error" : "toast is-visible";
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+        toastEl.classList.remove("is-visible");
+    }, 2600);
+}
+
+function updateCountPill(visibleCount) {
+    if (activeFilter === "all" && !searchQuery) {
+        postCountEl.textContent = `${allPosts.length} ${allPosts.length === 1 ? "post" : "posts"}`;
+    } else {
+        postCountEl.textContent = `${visibleCount} of ${allPosts.length}`;
+    }
+}
+
+// --- Skeleton Handoff (#5) ---
+function showSkeletons(count = 6) {
     postsGrid.innerHTML = "";
-    posts.forEach((post) => {
-        const card = document.createElement("article");
-        card.className = "post-card";
-        card.innerHTML = `
+    for (let i = 0; i < count; i++) {
+        const skel = document.createElement("div");
+        skel.className = "skeleton-card";
+        skel.setAttribute("aria-hidden", "true");
+        skel.innerHTML = `
             <div>
-                <h2 class="post-title"></h2>
-                <p class="post-body"></p>
+                <div class="skel-line skel-num"></div>
+                <div class="skel-line skel-title"></div>
+                <div class="skel-line skel-body-1"></div>
+                <div class="skel-line skel-body-2"></div>
+                <div class="skel-line skel-body-3"></div>
             </div>
-            <div class="card-actions">
-                <button type="button" class="btn btn-edit">Edit</button>
-                <button type="button" class="btn btn-delete">Delete</button>
+            <div class="skel-actions">
+                <div class="skel-line skel-btn"></div>
+                <div class="skel-line skel-btn"></div>
             </div>
         `;
-        const titleEl = card.querySelector(".post-title");
-        titleEl.textContent = post.title;
-        card.querySelector(".post-body").textContent = post.body;
-        card.querySelector(".btn-edit").addEventListener("click", () => handleEdit(post, titleEl));
-        card.querySelector(".btn-delete").addEventListener("click", () => handleDelete(post.id, card));
-        postsGrid.appendChild(card);
-    });
-}
-
-async function handleEdit(post, titleEl) {
-    const next = prompt("Enter a new title for this post:", titleEl.textContent);
-    if (next === null || !next.trim()) return;
-    const res = await fetch(`${API_URL}/${post.id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json; charset=UTF-8" },
-        body: JSON.stringify({ id: post.id, title: next.trim(), body: post.body, userId: post.userId }),
-    });
-    if (res.ok) {
-        const updated = await res.json();
-        titleEl.textContent = updated.title;
-        post.title = updated.title;
+        postsGrid.appendChild(skel);
     }
 }
 
-async function handleDelete(postId, cardEl) {
-    const res = await fetch(`${API_URL}/${postId}`, { method: "DELETE" });
-    if (res.ok) {
-        cardEl.remove();
+// --- 1. Fetch & Display (GET) ---
+async function fetchPosts() {
+    showSkeletons(6);
+    try {
+        const response = await fetch(API_URL);
+        if (!response.ok) {
+            throw new Error(`Could not load posts (HTTP ${response.status})`);
+        }
+        allPosts = await response.json();
+        renderVisiblePosts(true);
+    } catch (error) {
+        postsGrid.innerHTML = "";
+        postCountEl.textContent = "0 posts";
+        emptyTextEl.textContent = error.message;
+        emptyStateEl.hidden = false;
+        showToast(error.message, true);
     }
 }
+
+function getFilteredPosts() {
+    const q = searchQuery.trim().toLowerCase();
+    return allPosts.filter((post) => {
+        if (activeFilter === "edited" && !editedIds.has(post.id)) return false;
+        if (activeFilter === "saved" && !savedIds.has(post.id)) return false;
+        if (q && !post.title.toLowerCase().includes(q) && !post.body.toLowerCase().includes(q)) {
+            return false;
+        }
+        return true;
+    });
+}
+
+function renderVisiblePosts(animateFirstBatch = false) {
+    const list = getFilteredPosts();
+    postsGrid.innerHTML = "";
+    updateCountPill(list.length);
+
+    if (list.length === 0) {
+        emptyTextEl.textContent = searchQuery
+            ? `No posts found for "${searchQuery}".`
+            : activeFilter === "edited"
+                ? "No edited posts yet. Click Edit on any card."
+                : activeFilter === "saved"
+                    ? "No saved posts yet. Tap the heart on any card."
+                    : "All posts have been removed.";
+        emptyStateEl.hidden = false;
+        return;
+    }
+
+    emptyStateEl.hidden = true;
+    const fragment = document.createDocumentFragment();
+    list.forEach((post, index) => {
+        const card = createPostCard(post);
+        if (animateFirstBatch && index < 9) {
+            card.classList.add("handoff-in");
+            card.style.animationDelay = `${index * 32}ms`;
+        }
+        fragment.appendChild(card);
+    });
+    postsGrid.appendChild(fragment);
+}
+
+function attachCardHoverSheen(card) {
+    card.addEventListener("pointermove", (e) => {
+        const rect = card.getBoundingClientRect();
+        card.style.setProperty("--mx", `${e.clientX - rect.left}px`);
+        card.style.setProperty("--my", `${e.clientY - rect.top}px`);
+    });
+}
+
+// --- Magnetic Button (#3) ---
+function attachMagnetic(btn) {
+    const label = btn.querySelector(".btn-label");
+    btn.addEventListener("pointermove", (e) => {
+        if (btn.disabled) return;
+        const rect = btn.getBoundingClientRect();
+        const dx = e.clientX - (rect.left + rect.width / 2);
+        const dy = e.clientY - (rect.top + rect.height / 2);
+        btn.style.transform = `translate(${(dx * 0.16).toFixed(1)}px, ${(dy * 0.22).toFixed(1)}px)`;
+        if (label) {
+            label.style.transform = `translate(${(dx * 0.12).toFixed(1)}px, ${(dy * 0.14).toFixed(1)}px)`;
+        }
+    });
+    btn.addEventListener("pointerleave", () => {
+        btn.style.transform = "";
+        if (label) label.style.transform = "";
+    });
+}
+
+function createPostCard(post) {
+    const card = document.createElement("article");
+    card.className = "post-card";
+    if (editedIds.has(post.id)) card.classList.add("is-edited");
+    card.dataset.postId = post.id;
+
+    const clipId = `heart-clip-${post.id}`;
+    const isLiked = savedIds.has(post.id);
+
+    card.innerHTML = `
+        <div class="card-content">
+            <div class="card-top">
+                <div class="card-meta">
+                    <span class="post-num">#${post.id}</span>
+                    <span class="edited-tag">Edited</span>
+                </div>
+                <button type="button" class="heart-btn${isLiked ? " is-liked" : ""}" aria-label="Save post #${post.id}" aria-pressed="${isLiked}">
+                    <svg class="heart-svg" viewBox="0 0 24 24">
+                        <defs>
+                            <clipPath id="${clipId}">
+                                <path d="M12 20.4c-.3 0-.6-.1-.8-.3C6.2 15.8 3 12.7 3 8.9 3 6.1 5.2 4 7.9 4c1.6 0 3.1.8 4.1 2.1C13 4.8 14.5 4 16.1 4 18.8 4 21 6.1 21 8.9c0 3.8-3.2 6.9-8.2 11.2-.2.2-.5.3-.8.3z"/>
+                            </clipPath>
+                        </defs>
+                        <g clip-path="url(#${clipId})">
+                            <path class="heart-liquid" fill="#f43f5e" d="M-2 3 Q6 0 12 3 T26 3 L26 24 L-2 24 Z"/>
+                        </g>
+                        <path class="heart-outline" d="M12 20.4c-.3 0-.6-.1-.8-.3C6.2 15.8 3 12.7 3 8.9 3 6.1 5.2 4 7.9 4c1.6 0 3.1.8 4.1 2.1C13 4.8 14.5 4 16.1 4 18.8 4 21 6.1 21 8.9c0 3.8-3.2 6.9-8.2 11.2-.2.2-.5.3-.8.3z"/>
+                    </svg>
+                </button>
+            </div>
+            <h2 class="post-title"></h2>
+            <p class="post-body"></p>
+        </div>
+        <div class="card-actions">
+            <button type="button" class="btn btn-edit">
+                <span class="btn-progress" aria-hidden="true"></span>
+                <span class="btn-label">Edit</span>
+            </button>
+            <button type="button" class="btn btn-delete">
+                <span class="btn-progress" aria-hidden="true"></span>
+                <span class="btn-label">Delete</span>
+            </button>
+        </div>
+    `;
+
+    const titleEl = card.querySelector(".post-title");
+    const bodyEl = card.querySelector(".post-body");
+    const heartBtn = card.querySelector(".heart-btn");
+    const editBtn = card.querySelector(".btn-edit");
+    const deleteBtn = card.querySelector(".btn-delete");
+
+    titleEl.textContent = post.title;
+    bodyEl.textContent = post.body;
+
+    attachCardHoverSheen(card);
+    attachMagnetic(editBtn);
+    attachMagnetic(deleteBtn);
+
+    heartBtn.addEventListener("click", () => {
+        if (savedIds.has(post.id)) {
+            savedIds.delete(post.id);
+            heartBtn.classList.remove("is-liked");
+            heartBtn.setAttribute("aria-pressed", "false");
+            if (activeFilter === "saved") renderVisiblePosts();
+        } else {
+            savedIds.add(post.id);
+            heartBtn.classList.add("is-liked");
+            heartBtn.setAttribute("aria-pressed", "true");
+        }
+    });
+
+    editBtn.addEventListener("click", () => handleEditPost(post, titleEl, card, editBtn));
+    deleteBtn.addEventListener("click", () => handleDeletePost(post.id, card, deleteBtn));
+
+    return card;
+}
+
+// --- 2. Update Record (Edit via browser prompt() + PUT) ---
+async function handleEditPost(post, titleEl, cardEl, editBtn) {
+    const newTitle = prompt("Enter a new title for this post:", titleEl.textContent);
+    if (newTitle === null) return;
+
+    const trimmed = newTitle.trim();
+    if (!trimmed) {
+        showToast("Title cannot be empty.", true);
+        return;
+    }
+
+    const labelEl = editBtn.querySelector(".btn-label");
+    editBtn.disabled = true;
+    editBtn.style.transform = "";
+    editBtn.classList.add("is-busy");
+    labelEl.textContent = "Saving...";
+
+    try {
+        const response = await fetch(`${API_URL}/${post.id}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json; charset=UTF-8" },
+            body: JSON.stringify({
+                id: post.id,
+                title: trimmed,
+                body: post.body,
+                userId: post.userId,
+            }),
+        });
+
+        if (!response.ok) {
+            throw new Error(`Could not update post #${post.id} (HTTP ${response.status})`);
+        }
+
+        const updatedPost = await response.json();
+        titleEl.textContent = updatedPost.title;
+        post.title = updatedPost.title;
+        editedIds.add(post.id);
+        cardEl.classList.add("is-edited", "just-updated");
+        setTimeout(() => cardEl.classList.remove("just-updated"), 900);
+
+        labelEl.textContent = "Saved";
+        showToast(`Post #${post.id} title updated`);
+
+        setTimeout(() => {
+            editBtn.classList.remove("is-busy");
+            editBtn.disabled = false;
+            labelEl.textContent = "Edit";
+        }, 420);
+    } catch (error) {
+        editBtn.classList.remove("is-busy");
+        editBtn.disabled = false;
+        labelEl.textContent = "Edit";
+        showToast(error.message, true);
+    }
+}
+
+// --- 3. Remove Record (DELETE + DOM remove without reload) ---
+async function handleDeletePost(postId, cardEl, deleteBtn) {
+    const labelEl = deleteBtn.querySelector(".btn-label");
+    deleteBtn.disabled = true;
+    deleteBtn.style.transform = "";
+    deleteBtn.classList.add("is-busy");
+    labelEl.textContent = "Deleting...";
+
+    try {
+        const response = await fetch(`${API_URL}/${postId}`, {
+            method: "DELETE",
+        });
+
+        if (!response.ok) {
+            throw new Error(`Could not delete post #${postId} (HTTP ${response.status})`);
+        }
+
+        allPosts = allPosts.filter((p) => p.id !== postId);
+        editedIds.delete(postId);
+        savedIds.delete(postId);
+
+        cardEl.classList.add("is-removing");
+        showToast(`Post #${postId} deleted`);
+
+        setTimeout(() => {
+            cardEl.remove();
+            const remaining = postsGrid.querySelectorAll(".post-card").length;
+            updateCountPill(remaining);
+            if (remaining === 0) renderVisiblePosts();
+        }, 260);
+    } catch (error) {
+        deleteBtn.classList.remove("is-busy");
+        deleteBtn.disabled = false;
+        labelEl.textContent = "Delete";
+        showToast(error.message, true);
+    }
+}
+
+// --- Tab Pill Glide (#4) ---
+let currentTabIndex = 0;
+
+function positionTabPill(targetBtn, animate = true) {
+    const groupRect = tabGroup.getBoundingClientRect();
+    const btnRect = targetBtn.getBoundingClientRect();
+    const left = btnRect.left - groupRect.left;
+    const right = groupRect.right - btnRect.right;
+
+    if (!animate) {
+        tabPill.style.transition = "none";
+        tabPill.style.left = `${left}px`;
+        tabPill.style.right = `${right}px`;
+        tabPill.offsetHeight; // force reflow
+        tabPill.style.transition = "";
+        return;
+    }
+
+    tabPill.style.left = `${left}px`;
+    tabPill.style.right = `${right}px`;
+}
+
+tabButtons.forEach((btn, idx) => {
+    btn.addEventListener("click", () => {
+        if (idx === currentTabIndex) return;
+        const dir = idx > currentTabIndex ? "moving-right" : "moving-left";
+        tabPill.classList.remove("moving-right", "moving-left");
+        tabPill.classList.add(dir);
+
+        tabButtons.forEach((b) => {
+            b.classList.remove("is-active");
+            b.setAttribute("aria-selected", "false");
+        });
+        btn.classList.add("is-active");
+        btn.setAttribute("aria-selected", "true");
+
+        currentTabIndex = idx;
+        activeFilter = btn.dataset.filter;
+        positionTabPill(btn, true);
+        renderVisiblePosts();
+    });
+});
+
+window.addEventListener("resize", () => {
+    positionTabPill(tabButtons[currentTabIndex], false);
+});
+
+// --- Search Expand (#8) ---
+searchToggle.addEventListener("click", () => {
+    if (!searchWrap.classList.contains("is-open")) {
+        searchWrap.classList.add("is-open");
+        setTimeout(() => searchInput.focus(), 140);
+    } else if (!searchInput.value) {
+        searchWrap.classList.remove("is-open");
+    } else {
+        searchInput.focus();
+    }
+});
+
+searchInput.addEventListener("input", () => {
+    searchQuery = searchInput.value;
+    renderVisiblePosts();
+});
+
+searchClear.addEventListener("click", () => {
+    searchInput.value = "";
+    searchQuery = "";
+    searchWrap.classList.remove("is-open");
+    renderVisiblePosts();
+});
+
+resetFilterBtn.addEventListener("click", () => {
+    searchInput.value = "";
+    searchQuery = "";
+    searchWrap.classList.remove("is-open");
+    tabButtons[0].click();
+});
+
+// --- Toggle Squash (#1) ---
+themeToggle.addEventListener("click", () => {
+    const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+    themeToggle.classList.remove("is-squashing", "is-squashing-back");
+    void themeToggle.offsetWidth;
+
+    if (isDark) {
+        document.documentElement.removeAttribute("data-theme");
+        themeToggle.classList.remove("is-on");
+        themeToggle.classList.add("is-squashing-back");
+        themeToggle.setAttribute("aria-checked", "false");
+    } else {
+        document.documentElement.setAttribute("data-theme", "dark");
+        themeToggle.classList.add("is-on", "is-squashing");
+        themeToggle.setAttribute("aria-checked", "true");
+    }
+});
+
+// Initialize pill position & fetch posts
+requestAnimationFrame(() => positionTabPill(tabButtons[0], false));
 fetchPosts();
