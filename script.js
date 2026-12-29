@@ -2,10 +2,13 @@ const API_URL = "https://jsonplaceholder.typicode.com/posts";
 
 const postsGrid = document.getElementById("posts-grid");
 const postCountEl = document.getElementById("post-count");
+const resetDataBtn = document.getElementById("reset-data-btn");
 const emptyStateEl = document.getElementById("empty-state");
 const emptyTextEl = document.getElementById("empty-text");
 const resetFilterBtn = document.getElementById("reset-filter-btn");
 const toastEl = document.getElementById("toast");
+const toastTextEl = document.getElementById("toast-text");
+const toastUndoBtn = document.getElementById("toast-undo");
 
 const searchWrap = document.getElementById("search-wrap");
 const searchToggle = document.getElementById("search-toggle");
@@ -39,6 +42,7 @@ function loadSavedState() {
 const persisted = loadSavedState();
 
 let allPosts = [];
+let rawApiPosts = [];
 const editedTitles = new Map(
     Object.entries(persisted.edited).map(([id, title]) => [Number(id), title])
 );
@@ -47,8 +51,15 @@ const savedIds = new Set(persisted.saved.map(Number));
 let activeFilter = "all";
 let searchQuery = "";
 let toastTimer = null;
+let lastDeletedSnapshot = null;
+
+function updateResetButtonVisibility() {
+    const hasChanges = editedTitles.size > 0 || deletedIds.size > 0 || savedIds.size > 0;
+    resetDataBtn.hidden = !hasChanges;
+}
 
 function persistState() {
+    updateResetButtonVisibility();
     try {
         const payload = {
             edited: Object.fromEntries(editedTitles.entries()),
@@ -75,14 +86,18 @@ function applyTheme(theme) {
 }
 
 applyTheme(persisted.theme);
+updateResetButtonVisibility();
 
-function showToast(message, isError = false) {
-    toastEl.textContent = message;
+function showToast(message, options = {}) {
+    const { isError = false, undo = false } = options;
+    toastTextEl.textContent = message;
+    toastUndoBtn.hidden = !undo;
     toastEl.className = isError ? "toast is-visible is-error" : "toast is-visible";
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
         toastEl.classList.remove("is-visible");
-    }, 2600);
+        lastDeletedSnapshot = null;
+    }, undo ? 4800 : 2800);
 }
 
 function updateCountPill(visibleCount) {
@@ -126,6 +141,7 @@ async function fetchPosts() {
             throw new Error(`Could not load posts (HTTP ${response.status})`);
         }
         const fetched = await response.json();
+        rawApiPosts = fetched;
         allPosts = fetched
             .filter((post) => !deletedIds.has(post.id))
             .map((post) =>
@@ -139,7 +155,7 @@ async function fetchPosts() {
         postCountEl.textContent = "0 posts";
         emptyTextEl.textContent = error.message;
         emptyStateEl.hidden = false;
-        showToast(error.message, true);
+        showToast(error.message, { isError: true });
     }
 }
 
@@ -183,6 +199,66 @@ function renderVisiblePosts(animateFirstBatch = false) {
         fragment.appendChild(card);
     });
     postsGrid.appendChild(fragment);
+}
+
+// Safe text highlight helper for search queries
+function setHighlightedText(el, text, query) {
+    el.textContent = "";
+    const q = query.trim();
+    if (!q) {
+        el.textContent = text;
+        return;
+    }
+    const lowerText = text.toLowerCase();
+    const lowerQ = q.toLowerCase();
+    let idx = 0;
+    let found = lowerText.indexOf(lowerQ, idx);
+    while (found !== -1) {
+        if (found > idx) {
+            el.appendChild(document.createTextNode(text.slice(idx, found)));
+        }
+        const mark = document.createElement("mark");
+        mark.className = "match";
+        mark.textContent = text.slice(found, found + q.length);
+        el.appendChild(mark);
+        idx = found + q.length;
+        found = lowerText.indexOf(lowerQ, idx);
+    }
+    if (idx < text.length) {
+        el.appendChild(document.createTextNode(text.slice(idx)));
+    }
+}
+
+// Smooth FLIP grid reflow when removing or restoring a card
+function captureCardPositions(excludeEl = null) {
+    const map = new Map();
+    postsGrid.querySelectorAll(".post-card").forEach((el) => {
+        if (el !== excludeEl) {
+            map.set(el.dataset.postId, el.getBoundingClientRect());
+        }
+    });
+    return map;
+}
+
+function animateCardReflow(beforeRects) {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    postsGrid.querySelectorAll(".post-card").forEach((el) => {
+        const prev = beforeRects.get(el.dataset.postId);
+        if (!prev) return;
+        const next = el.getBoundingClientRect();
+        const dx = prev.left - next.left;
+        const dy = prev.top - next.top;
+        if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+
+        el.style.transition = "none";
+        el.style.transform = `translate(${dx}px, ${dy}px)`;
+        el.offsetHeight; // force reflow
+        el.style.transition = "transform 0.56s cubic-bezier(0.22, 1.18, 0.36, 1)";
+        el.style.transform = "";
+        setTimeout(() => {
+            el.style.transition = "";
+        }, 580);
+    });
 }
 
 function attachCardHoverSheen(card) {
@@ -263,8 +339,8 @@ function createPostCard(post) {
     const editBtn = card.querySelector(".btn-edit");
     const deleteBtn = card.querySelector(".btn-delete");
 
-    titleEl.textContent = post.title;
-    bodyEl.textContent = post.body;
+    setHighlightedText(titleEl, post.title, searchQuery);
+    setHighlightedText(bodyEl, post.body, searchQuery);
 
     attachCardHoverSheen(card);
     attachMagnetic(editBtn);
@@ -298,7 +374,7 @@ async function handleEditPost(post, titleEl, cardEl, editBtn) {
 
     const trimmed = newTitle.trim();
     if (!trimmed) {
-        showToast("Title cannot be empty.", true);
+        showToast("Title cannot be empty.", { isError: true });
         return;
     }
 
@@ -325,7 +401,7 @@ async function handleEditPost(post, titleEl, cardEl, editBtn) {
         }
 
         const updatedPost = await response.json();
-        titleEl.textContent = updatedPost.title;
+        setHighlightedText(titleEl, updatedPost.title, searchQuery);
         post.title = updatedPost.title;
         editedTitles.set(post.id, updatedPost.title);
         persistState();
@@ -344,11 +420,11 @@ async function handleEditPost(post, titleEl, cardEl, editBtn) {
         editBtn.classList.remove("is-busy");
         editBtn.disabled = false;
         labelEl.textContent = "Edit";
-        showToast(error.message, true);
+        showToast(error.message, { isError: true });
     }
 }
 
-// --- 3. Remove Record (DELETE + DOM remove without reload) ---
+// --- 3. Remove Record (DELETE + smooth FLIP reflow + Undo) ---
 async function handleDeletePost(postId, cardEl, deleteBtn) {
     const labelEl = deleteBtn.querySelector(".btn-label");
     deleteBtn.disabled = true;
@@ -365,6 +441,18 @@ async function handleDeletePost(postId, cardEl, deleteBtn) {
             throw new Error(`Could not delete post #${postId} (HTTP ${response.status})`);
         }
 
+        const postIndex = allPosts.findIndex((p) => p.id === postId);
+        const removedPost = postIndex !== -1 ? allPosts[postIndex] : null;
+        lastDeletedSnapshot = removedPost
+            ? {
+                post: { ...removedPost },
+                index: postIndex,
+                wasEdited: editedTitles.has(postId),
+                editedTitle: editedTitles.get(postId),
+                wasSaved: savedIds.has(postId),
+            }
+            : null;
+
         allPosts = allPosts.filter((p) => p.id !== postId);
         deletedIds.add(postId);
         editedTitles.delete(postId);
@@ -372,10 +460,12 @@ async function handleDeletePost(postId, cardEl, deleteBtn) {
         persistState();
 
         cardEl.classList.add("is-removing");
-        showToast(`Post #${postId} deleted`);
+        showToast(`Post #${postId} deleted`, { undo: Boolean(lastDeletedSnapshot) });
 
         setTimeout(() => {
+            const beforeRects = captureCardPositions(cardEl);
             cardEl.remove();
+            animateCardReflow(beforeRects);
             const remaining = postsGrid.querySelectorAll(".post-card").length;
             updateCountPill(remaining);
             if (remaining === 0) renderVisiblePosts();
@@ -384,9 +474,55 @@ async function handleDeletePost(postId, cardEl, deleteBtn) {
         deleteBtn.classList.remove("is-busy");
         deleteBtn.disabled = false;
         labelEl.textContent = "Delete";
-        showToast(error.message, true);
+        showToast(error.message, { isError: true });
     }
 }
+
+toastUndoBtn.addEventListener("click", () => {
+    if (!lastDeletedSnapshot) return;
+    const snap = lastDeletedSnapshot;
+    lastDeletedSnapshot = null;
+
+    deletedIds.delete(snap.post.id);
+    if (snap.wasEdited && snap.editedTitle) {
+        editedTitles.set(snap.post.id, snap.editedTitle);
+    }
+    if (snap.wasSaved) {
+        savedIds.add(snap.post.id);
+    }
+
+    const insertAt = Math.min(snap.index, allPosts.length);
+    allPosts.splice(insertAt, 0, snap.post);
+    persistState();
+
+    const beforeRects = captureCardPositions();
+    renderVisiblePosts();
+    const restoredCard = postsGrid.querySelector(`[data-post-id="${snap.post.id}"]`);
+    if (restoredCard) {
+        restoredCard.classList.add("handoff-in");
+    }
+    animateCardReflow(beforeRects);
+    showToast(`Restored post #${snap.post.id}`);
+});
+
+resetDataBtn.addEventListener("click", () => {
+    editedTitles.clear();
+    deletedIds.clear();
+    savedIds.clear();
+    lastDeletedSnapshot = null;
+    persistState();
+
+    allPosts = rawApiPosts.map((p) => ({ ...p }));
+    searchInput.value = "";
+    searchQuery = "";
+    searchWrap.classList.remove("is-open");
+    if (currentTabIndex !== 0) {
+        tabButtons[0].click();
+    } else {
+        renderVisiblePosts(true);
+    }
+    showToast("All 100 original posts restored");
+});
 
 // --- Tab Pill Glide (#4) ---
 let currentTabIndex = 0;
@@ -481,6 +617,17 @@ searchInput.addEventListener("keydown", (e) => {
 document.addEventListener("pointerdown", (e) => {
     if (searchWrap.classList.contains("is-open") && !searchWrap.contains(e.target)) {
         collapseSearchIfEmpty();
+    }
+});
+
+// Press "/" anywhere to open search
+document.addEventListener("keydown", (e) => {
+    if (e.key === "/" && document.activeElement !== searchInput && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const tag = document.activeElement?.tagName;
+        if (tag === "INPUT" || tag === "TEXTAREA") return;
+        e.preventDefault();
+        searchWrap.classList.add("is-open");
+        setTimeout(() => searchInput.focus(), 140);
     }
 });
 

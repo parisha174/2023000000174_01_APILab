@@ -17,18 +17,19 @@
             <div class="header-left">
                 <h1>Post Dashboard</h1>
                 <span id="post-count" class="count-pill">Loading...</span>
+                <button type="button" id="reset-data-btn" class="reset-data-btn" hidden title="Restore all original posts from API">Reset</button>
             </div>
 
             <div class="header-controls">
                 <!-- Search Expand (#8) -->
                 <div class="search-wrap" id="search-wrap">
-                    <button type="button" class="search-toggle" id="search-toggle" aria-label="Search posts">
+                    <button type="button" class="search-toggle" id="search-toggle" aria-label="Search posts (press /)" title="Search posts (/)">
                         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
                             <circle cx="11" cy="11" r="7.5"></circle>
                             <line x1="20.5" y1="20.5" x2="16.4" y2="16.4"></line>
                         </svg>
                     </button>
-                    <input type="text" id="search-input" class="search-input" placeholder="Search posts..." aria-label="Search posts">
+                    <input type="text" id="search-input" class="search-input" placeholder="Search posts... (/)" aria-label="Search posts">
                     <button type="button" id="search-clear" class="search-clear" aria-label="Clear search">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
                             <line x1="18" y1="6" x2="6" y2="18"></line>
@@ -81,7 +82,10 @@
         </div>
     </main>
 
-    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <div id="toast" class="toast" role="status" aria-live="polite">
+        <span id="toast-text" class="toast-text"></span>
+        <button type="button" id="toast-undo" class="toast-undo" hidden>Undo</button>
+    </div>
 
     <script src="script.js"></script>
 </body>
