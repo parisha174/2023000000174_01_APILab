@@ -55,7 +55,9 @@ const savedIds = new Set(persisted.saved.map(Number));
 let activeFilter = "all";
 let searchQuery = "";
 let toastTimer = null;
-let lastDeletedSnapshot = null;
+let searchDebounceTimer = null;
+let resetConfirmTimer = null;
+const undoStack = [];
 
 function updateResetButtonVisibility() {
     const hasChanges = editedTitles.size > 0 || deletedIds.size > 0 || savedIds.size > 0;
@@ -100,8 +102,7 @@ function showToast(message, options = {}) {
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
         toastEl.classList.remove("is-visible");
-        lastDeletedSnapshot = null;
-    }, undo ? 4800 : 2800);
+    }, undo ? 5500 : 2800);
 }
 
 function updateCountPill(visibleCount) {
@@ -181,13 +182,19 @@ function renderVisiblePosts(animateFirstBatch = false) {
     updateCountPill(list.length);
 
     if (list.length === 0) {
-        emptyTextEl.textContent = searchQuery
-            ? `No posts found for "${searchQuery}".`
-            : activeFilter === "edited"
-                ? "No edited posts yet. Click Edit on any card."
-                : activeFilter === "saved"
-                    ? "No saved posts yet. Tap the heart on any card."
-                    : "All posts have been removed.";
+        if (searchQuery) {
+            emptyTextEl.textContent = `No posts found for "${searchQuery}".`;
+            resetFilterBtn.textContent = "Show all posts";
+        } else if (activeFilter === "edited") {
+            emptyTextEl.textContent = "No edited posts yet. Click Edit on any card.";
+            resetFilterBtn.textContent = "Show all posts";
+        } else if (activeFilter === "saved") {
+            emptyTextEl.textContent = "No saved posts yet. Tap the heart on any card.";
+            resetFilterBtn.textContent = "Show all posts";
+        } else {
+            emptyTextEl.textContent = "All posts have been removed.";
+            resetFilterBtn.textContent = "Restore all posts";
+        }
         emptyStateEl.hidden = false;
         return;
     }
@@ -241,13 +248,12 @@ function setHighlightedText(el, text, query) {
     }
 }
 
-// Row-aware FLIP grid reflow via Web Animations API (prevents diagonal bottom-left fly-ins)
+// Row-aware FLIP grid reflow via Web Animations API (excludes cards already fading out)
 function captureCardPositions(excludeEl = null) {
     const map = new Map();
-    postsGrid.querySelectorAll(".post-card").forEach((el) => {
+    postsGrid.querySelectorAll(".post-card:not(.is-removing)").forEach((el) => {
         if (el !== excludeEl) {
             const rect = el.getBoundingClientRect();
-            // Store viewport-relative + scrollY for exact document coordinates
             map.set(el.dataset.postId, {
                 left: rect.left,
                 top: rect.top + window.scrollY,
@@ -307,32 +313,51 @@ function animateCardReflow(beforePositions, direction = "delete") {
     });
 }
 
-function attachCardHoverSheen(card) {
-    card.addEventListener("pointermove", (e) => {
+// --- Delegated Card Hover Sheen & Magnetic Buttons (2 listeners total instead of 300; mouse-only) ---
+let activeMagneticBtn = null;
+
+function resetMagneticBtn(btn) {
+    if (!btn) return;
+    btn.style.transform = "";
+    const label = btn.querySelector(".btn-label");
+    if (label) label.style.transform = "";
+}
+
+postsGrid.addEventListener("pointermove", (e) => {
+    if (e.pointerType !== "mouse") return;
+
+    const card = e.target.closest(".post-card");
+    if (card && !card.classList.contains("is-removing")) {
         const rect = card.getBoundingClientRect();
         card.style.setProperty("--mx", `${e.clientX - rect.left}px`);
         card.style.setProperty("--my", `${e.clientY - rect.top}px`);
-    });
-}
+    }
 
-// --- Magnetic Button (#3) ---
-function attachMagnetic(btn) {
-    const label = btn.querySelector(".btn-label");
-    btn.addEventListener("pointermove", (e) => {
-        if (btn.disabled) return;
+    const btn = e.target.closest(".btn");
+    if (activeMagneticBtn && activeMagneticBtn !== btn) {
+        resetMagneticBtn(activeMagneticBtn);
+        activeMagneticBtn = null;
+    }
+
+    if (btn && !btn.disabled) {
+        activeMagneticBtn = btn;
         const rect = btn.getBoundingClientRect();
         const dx = e.clientX - (rect.left + rect.width / 2);
         const dy = e.clientY - (rect.top + rect.height / 2);
         btn.style.transform = `translate(${(dx * 0.16).toFixed(1)}px, ${(dy * 0.22).toFixed(1)}px)`;
+        const label = btn.querySelector(".btn-label");
         if (label) {
             label.style.transform = `translate(${(dx * 0.12).toFixed(1)}px, ${(dy * 0.14).toFixed(1)}px)`;
         }
-    });
-    btn.addEventListener("pointerleave", () => {
-        btn.style.transform = "";
-        if (label) label.style.transform = "";
-    });
-}
+    }
+});
+
+postsGrid.addEventListener("pointerout", (e) => {
+    if (activeMagneticBtn && (!e.relatedTarget || !activeMagneticBtn.contains(e.relatedTarget))) {
+        resetMagneticBtn(activeMagneticBtn);
+        activeMagneticBtn = null;
+    }
+});
 
 function createPostCard(post) {
     const card = document.createElement("article");
@@ -388,10 +413,6 @@ function createPostCard(post) {
     setHighlightedText(titleEl, post.title, searchQuery);
     setHighlightedText(bodyEl, post.body, searchQuery);
 
-    attachCardHoverSheen(card);
-    attachMagnetic(editBtn);
-    attachMagnetic(deleteBtn);
-
     heartBtn.addEventListener("click", () => {
         if (savedIds.has(post.id)) {
             savedIds.delete(post.id);
@@ -426,7 +447,7 @@ async function handleEditPost(post, titleEl, cardEl, editBtn) {
 
     const labelEl = editBtn.querySelector(".btn-label");
     editBtn.disabled = true;
-    editBtn.style.transform = "";
+    resetMagneticBtn(editBtn);
     editBtn.classList.add("is-busy");
     labelEl.textContent = "Saving...";
 
@@ -470,11 +491,11 @@ async function handleEditPost(post, titleEl, cardEl, editBtn) {
     }
 }
 
-// --- 3. Remove Record (DELETE + smooth FLIP reflow + Undo) ---
+// --- 3. Remove Record (DELETE + smooth FLIP reflow + multi-step Undo stack) ---
 async function handleDeletePost(postId, cardEl, deleteBtn) {
     const labelEl = deleteBtn.querySelector(".btn-label");
     deleteBtn.disabled = true;
-    deleteBtn.style.transform = "";
+    resetMagneticBtn(deleteBtn);
     deleteBtn.classList.add("is-busy");
     labelEl.textContent = "Deleting...";
 
@@ -487,17 +508,15 @@ async function handleDeletePost(postId, cardEl, deleteBtn) {
             throw new Error(`Could not delete post #${postId} (HTTP ${response.status})`);
         }
 
-        const postIndex = allPosts.findIndex((p) => p.id === postId);
-        const removedPost = postIndex !== -1 ? allPosts[postIndex] : null;
-        lastDeletedSnapshot = removedPost
-            ? {
+        const removedPost = allPosts.find((p) => p.id === postId);
+        if (removedPost) {
+            undoStack.push({
                 post: { ...removedPost },
-                index: postIndex,
                 wasEdited: editedTitles.has(postId),
                 editedTitle: editedTitles.get(postId),
                 wasSaved: savedIds.has(postId),
-            }
-            : null;
+            });
+        }
 
         allPosts = allPosts.filter((p) => p.id !== postId);
         deletedIds.add(postId);
@@ -506,13 +525,13 @@ async function handleDeletePost(postId, cardEl, deleteBtn) {
         persistState();
 
         cardEl.classList.add("is-removing");
-        showToast(`Post #${postId} deleted`, { undo: Boolean(lastDeletedSnapshot) });
+        showToast(`Post #${postId} deleted`, { undo: undoStack.length > 0 });
 
         setTimeout(() => {
             const beforePositions = captureCardPositions(cardEl);
             cardEl.remove();
             animateCardReflow(beforePositions, "delete");
-            const remaining = postsGrid.querySelectorAll(".post-card").length;
+            const remaining = postsGrid.querySelectorAll(".post-card:not(.is-removing)").length;
             updateCountPill(remaining);
             if (remaining === 0) renderVisiblePosts();
         }, 240);
@@ -525,9 +544,8 @@ async function handleDeletePost(postId, cardEl, deleteBtn) {
 }
 
 toastUndoBtn.addEventListener("click", () => {
-    if (!lastDeletedSnapshot) return;
-    const snap = lastDeletedSnapshot;
-    lastDeletedSnapshot = null;
+    const snap = undoStack.pop();
+    if (!snap) return;
 
     deletedIds.delete(snap.post.id);
     if (snap.wasEdited && snap.editedTitle) {
@@ -537,8 +555,15 @@ toastUndoBtn.addEventListener("click", () => {
         savedIds.add(snap.post.id);
     }
 
-    const insertAt = Math.min(snap.index, allPosts.length);
-    allPosts.splice(insertAt, 0, snap.post);
+    // Re-insert in original post ID order (safe across rapid consecutive deletes)
+    if (!allPosts.some((p) => p.id === snap.post.id)) {
+        const insertIdx = allPosts.findIndex((p) => p.id > snap.post.id);
+        if (insertIdx === -1) {
+            allPosts.push(snap.post);
+        } else {
+            allPosts.splice(insertIdx, 0, snap.post);
+        }
+    }
     persistState();
 
     const beforePositions = captureCardPositions();
@@ -553,14 +578,22 @@ toastUndoBtn.addEventListener("click", () => {
         );
     }
     animateCardReflow(beforePositions, "restore");
-    showToast(`Restored post #${snap.post.id}`);
+
+    if (undoStack.length > 0) {
+        showToast(`Restored post #${snap.post.id} (${undoStack.length} more)`, { undo: true });
+    } else {
+        showToast(`Restored post #${snap.post.id}`);
+    }
 });
 
-resetDataBtn.addEventListener("click", () => {
+function restoreAllOriginalPosts() {
     editedTitles.clear();
     deletedIds.clear();
     savedIds.clear();
-    lastDeletedSnapshot = null;
+    undoStack.length = 0;
+    clearTimeout(resetConfirmTimer);
+    resetDataBtn.classList.remove("is-confirming");
+    resetDataBtn.textContent = "Reset";
     persistState();
 
     allPosts = rawApiPosts.map((p) => ({ ...p }));
@@ -573,6 +606,21 @@ resetDataBtn.addEventListener("click", () => {
         renderVisiblePosts(true);
     }
     showToast("All 100 original posts restored");
+}
+
+// Two-step Reset confirmation prevents accidental wipes
+resetDataBtn.addEventListener("click", () => {
+    if (!resetDataBtn.classList.contains("is-confirming")) {
+        resetDataBtn.classList.add("is-confirming");
+        resetDataBtn.textContent = "Reset?";
+        clearTimeout(resetConfirmTimer);
+        resetConfirmTimer = setTimeout(() => {
+            resetDataBtn.classList.remove("is-confirming");
+            resetDataBtn.textContent = "Reset";
+        }, 3200);
+        return;
+    }
+    restoreAllOriginalPosts();
 });
 
 // --- 2-Edge Liquid Spring Pill Controller (leading edge leaps ahead, trailing edge stretches & catches up) ---
@@ -805,7 +853,10 @@ searchToggle.addEventListener("click", () => {
 
 searchInput.addEventListener("input", () => {
     searchQuery = searchInput.value;
-    renderVisiblePosts();
+    clearTimeout(searchDebounceTimer);
+    searchDebounceTimer = setTimeout(() => {
+        renderVisiblePosts();
+    }, 70);
 });
 
 searchInput.addEventListener("blur", () => {
@@ -844,6 +895,7 @@ document.addEventListener("keydown", (e) => {
 });
 
 searchClear.addEventListener("click", () => {
+    clearTimeout(searchDebounceTimer);
     searchInput.value = "";
     searchQuery = "";
     searchWrap.classList.remove("is-open");
@@ -851,15 +903,29 @@ searchClear.addEventListener("click", () => {
 });
 
 resetFilterBtn.addEventListener("click", () => {
+    if (allPosts.length === 0 && rawApiPosts.length > 0) {
+        restoreAllOriginalPosts();
+        return;
+    }
+    clearTimeout(searchDebounceTimer);
     searchInput.value = "";
     searchQuery = "";
     searchWrap.classList.remove("is-open");
-    tabButtons[0].click();
+    if (currentTabIndex !== 0) {
+        tabButtons[0].click();
+    } else {
+        renderVisiblePosts();
+    }
 });
 
-// Initialize liquid pill positions & fetch posts
-requestAnimationFrame(() => {
-    tabLiquid.moveTo(tabButtons[0], true);
+// Initialize liquid pill positions (and re-sync once web fonts load) & fetch posts
+function syncLiquidPills() {
+    tabLiquid.moveTo(tabButtons[currentTabIndex], true);
     themeLiquid.moveTo(getActiveThemeIcon(), true);
-});
+}
+
+requestAnimationFrame(syncLiquidPills);
+if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(syncLiquidPills);
+}
 fetchPosts();
