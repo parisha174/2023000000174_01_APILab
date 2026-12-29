@@ -21,15 +21,16 @@
             </div>
 
             <div class="header-controls">
-                <!-- Search Expand (#8) -->
+                <!-- Search Expand (#8) with visible "/" shortcut hint -->
                 <div class="search-wrap" id="search-wrap">
                     <button type="button" class="search-toggle" id="search-toggle" aria-label="Search posts (press /)" title="Search posts (/)">
-                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
                             <circle cx="11" cy="11" r="7.5"></circle>
                             <line x1="20.5" y1="20.5" x2="16.4" y2="16.4"></line>
                         </svg>
+                        <kbd class="search-kbd" aria-hidden="true">/</kbd>
                     </button>
-                    <input type="text" id="search-input" class="search-input" placeholder="Search posts... (/)" aria-label="Search posts">
+                    <input type="text" id="search-input" class="search-input" placeholder="Search posts..." aria-label="Search posts">
                     <button type="button" id="search-clear" class="search-clear" aria-label="Clear search">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
                             <line x1="18" y1="6" x2="6" y2="18"></line>

@@ -80,7 +80,7 @@ body {
     color: var(--ink);
     line-height: 1.6;
     min-height: 100vh;
-    transition: background-color 0.32s var(--spring), color 0.32s var(--spring);
+    transition: background-color 0.22s ease, color 0.22s ease;
     -webkit-font-smoothing: antialiased;
 }
 
@@ -93,7 +93,7 @@ body {
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
     border-bottom: 1px solid var(--border);
-    transition: background-color 0.32s var(--spring), border-color 0.32s var(--spring);
+    transition: background-color 0.22s ease, border-color 0.22s ease;
 }
 
 .header-inner {
@@ -161,28 +161,28 @@ body {
     flex-wrap: wrap;
 }
 
-/* Search Expand (#8) */
+/* Search Expand (#8) with visible "/" shortcut hint */
 .search-wrap {
     position: relative;
     display: flex;
     align-items: center;
-    width: 42px;
-    height: 42px;
+    width: 78px;
+    height: 40px;
     border-radius: 999px;
     background: var(--surface);
     border: 1.5px solid var(--border);
     overflow: hidden;
     transition:
-        width 0.54s var(--liquid),
-        transform 0.42s var(--bounce),
-        border-color 0.24s ease,
-        box-shadow 0.32s ease;
+        width 0.46s var(--liquid),
+        transform 0.36s var(--bounce),
+        border-color 0.22s ease,
+        box-shadow 0.28s ease;
     box-shadow: var(--shadow-rest);
 }
 
 .search-wrap:not(.is-open):hover {
     border-color: var(--border-hover);
-    transform: scale(1.08);
+    transform: translateY(-1px) scale(1.04);
 }
 
 .search-wrap.is-open {
@@ -192,19 +192,45 @@ body {
 }
 
 .search-toggle {
-    flex: 0 0 39px;
-    height: 39px;
+    flex: 0 0 auto;
+    height: 37px;
+    padding: 0 10px 0 13px;
     border: none;
     background: transparent;
     color: var(--ink);
-    display: grid;
-    place-items: center;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
     cursor: pointer;
-    transition: transform 0.36s var(--spring);
+    transition: padding 0.32s var(--liquid);
 }
 
 .search-wrap.is-open .search-toggle {
-    transform: translateX(3px);
+    padding: 0 6px 0 13px;
+    gap: 0;
+}
+
+.search-kbd {
+    font-family: inherit;
+    font-size: 11.5px;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--muted);
+    background: var(--pill-bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 4px 7px;
+    transition: opacity 0.18s ease, transform 0.24s var(--spring), max-width 0.24s ease, padding 0.24s ease;
+    max-width: 28px;
+    overflow: hidden;
+}
+
+.search-wrap.is-open .search-kbd {
+    opacity: 0;
+    transform: scale(0.7);
+    max-width: 0;
+    padding: 0;
+    border-width: 0;
 }
 
 .search-input {
@@ -322,7 +348,7 @@ body {
     color: var(--ink);
 }
 
-/* Light / Dark Theme Switch */
+/* Light / Dark Theme Switch — liquid leading/trailing pill glide like Tab Pill */
 .theme-toggle {
     border: none;
     background: transparent;
@@ -334,7 +360,7 @@ body {
 
 .toggle-track {
     position: relative;
-    width: 60px;
+    width: 62px;
     height: 32px;
     border-radius: 999px;
     background: var(--pill-bg);
@@ -343,7 +369,7 @@ body {
     align-items: center;
     justify-content: space-between;
     padding: 0 7px;
-    transition: background-color 0.28s var(--spring), border-color 0.28s ease;
+    transition: background-color 0.22s ease, border-color 0.22s ease;
 }
 
 .toggle-icon {
@@ -353,7 +379,7 @@ body {
     height: 16px;
     display: grid;
     place-items: center;
-    transition: color 0.25s ease, opacity 0.25s ease;
+    transition: color 0.18s ease, opacity 0.18s ease, transform 0.28s var(--bounce);
 }
 
 .toggle-sun {
@@ -368,31 +394,50 @@ body {
 
 .theme-toggle.is-on .toggle-sun {
     color: var(--faint);
-    opacity: 0.55;
+    opacity: 0.5;
+    transform: scale(0.9);
 }
 
 .theme-toggle.is-on .toggle-moon {
     color: #f8fafc;
     opacity: 1;
+    transform: scale(1.05);
 }
 
 .toggle-thumb {
     position: absolute;
     top: 3px;
+    bottom: 3px;
     left: 3px;
+    right: 33px;
     z-index: 1;
-    width: 24px;
-    height: 24px;
     border-radius: 999px;
-    background: var(--surface);
-    box-shadow: 0 2px 6px rgba(9, 9, 11, 0.16);
-    transform: translateX(0);
-    transition: transform 0.48s var(--bounce), background-color 0.28s ease;
+    background: var(--pill-active);
+    box-shadow: 0 2px 6px rgba(9, 9, 11, 0.14);
+    will-change: left, right;
+    transition:
+        left 0.26s var(--liquid),
+        right 0.26s var(--liquid),
+        background-color 0.22s ease;
+}
+
+.theme-toggle.moving-right .toggle-thumb {
+    transition:
+        right 0.18s var(--liquid),
+        left 0.28s var(--liquid) 0.04s,
+        background-color 0.22s ease;
+}
+
+.theme-toggle.moving-left .toggle-thumb {
+    transition:
+        left 0.18s var(--liquid),
+        right 0.28s var(--liquid) 0.04s,
+        background-color 0.22s ease;
 }
 
 .theme-toggle.is-on .toggle-thumb {
-    transform: translateX(28px);
-    background: #2e2e38;
+    left: 33px;
+    right: 3px;
 }
 
 /* Main Grid */

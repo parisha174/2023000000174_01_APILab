@@ -73,7 +73,11 @@ function persistState() {
     }
 }
 
-function applyTheme(theme) {
+function applyTheme(theme, animate = false) {
+    if (animate) {
+        themeToggle.classList.remove("moving-right", "moving-left");
+        themeToggle.classList.add(theme === "dark" ? "moving-right" : "moving-left");
+    }
     if (theme === "dark") {
         document.documentElement.setAttribute("data-theme", "dark");
         themeToggle.classList.add("is-on");
@@ -85,7 +89,7 @@ function applyTheme(theme) {
     }
 }
 
-applyTheme(persisted.theme);
+applyTheme(persisted.theme, false);
 updateResetButtonVisibility();
 
 function showToast(message, options = {}) {
@@ -229,35 +233,69 @@ function setHighlightedText(el, text, query) {
     }
 }
 
-// Smooth FLIP grid reflow when removing or restoring a card
+// Row-aware FLIP grid reflow via Web Animations API (prevents diagonal bottom-left fly-ins)
 function captureCardPositions(excludeEl = null) {
     const map = new Map();
     postsGrid.querySelectorAll(".post-card").forEach((el) => {
         if (el !== excludeEl) {
-            map.set(el.dataset.postId, el.getBoundingClientRect());
+            const rect = el.getBoundingClientRect();
+            // Store viewport-relative + scrollY for exact document coordinates
+            map.set(el.dataset.postId, {
+                left: rect.left,
+                top: rect.top + window.scrollY,
+            });
         }
     });
     return map;
 }
 
-function animateCardReflow(beforeRects) {
+function animateCardReflow(beforePositions, direction = "delete") {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const vh = window.innerHeight;
+
     postsGrid.querySelectorAll(".post-card").forEach((el) => {
-        const prev = beforeRects.get(el.dataset.postId);
+        const prev = beforePositions.get(el.dataset.postId);
         if (!prev) return;
-        const next = el.getBoundingClientRect();
-        const dx = prev.left - next.left;
-        const dy = prev.top - next.top;
+        const nextRect = el.getBoundingClientRect();
+        // Only animate cards near/inside the viewport for 60fps smoothness
+        if (nextRect.bottom < -300 || nextRect.top > vh + 300) return;
+
+        const nextTop = nextRect.top + window.scrollY;
+        const dx = prev.left - nextRect.left;
+        const dy = prev.top - nextTop;
         if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
 
-        el.style.transition = "none";
-        el.style.transform = `translate(${dx}px, ${dy}px)`;
-        el.offsetHeight; // force reflow
-        el.style.transition = "transform 0.56s cubic-bezier(0.22, 1.18, 0.36, 1)";
-        el.style.transform = "";
-        setTimeout(() => {
-            el.style.transition = "";
-        }, 580);
+        // Cancel any in-flight reflow animation cleanly before starting a new one
+        el.getAnimations().forEach((anim) => anim.cancel());
+
+        const wrappedAcrossRows = Math.abs(dy) > 40 && Math.abs(dx) > 40;
+        if (wrappedAcrossRows) {
+            // Card wrapped from another row's opposite edge: glide gently from its new edge
+            // instead of flying diagonally across the screen from the bottom-left
+            const edgeOffset = direction === "delete" ? 34 : -34;
+            el.animate(
+                [
+                    { transform: `translateX(${edgeOffset}px) scale(0.96)`, opacity: 0.2 },
+                    { transform: "translateX(0) scale(1)", opacity: 1 },
+                ],
+                {
+                    duration: 380,
+                    easing: "cubic-bezier(0.22, 1.18, 0.36, 1)",
+                }
+            );
+        } else {
+            // Same-row horizontal glide (or single-column vertical slide)
+            el.animate(
+                [
+                    { transform: `translate(${dx}px, ${dy}px)` },
+                    { transform: "translate(0, 0)" },
+                ],
+                {
+                    duration: 420,
+                    easing: "cubic-bezier(0.22, 1.16, 0.36, 1)",
+                }
+            );
+        }
     });
 }
 
@@ -463,13 +501,13 @@ async function handleDeletePost(postId, cardEl, deleteBtn) {
         showToast(`Post #${postId} deleted`, { undo: Boolean(lastDeletedSnapshot) });
 
         setTimeout(() => {
-            const beforeRects = captureCardPositions(cardEl);
+            const beforePositions = captureCardPositions(cardEl);
             cardEl.remove();
-            animateCardReflow(beforeRects);
+            animateCardReflow(beforePositions, "delete");
             const remaining = postsGrid.querySelectorAll(".post-card").length;
             updateCountPill(remaining);
             if (remaining === 0) renderVisiblePosts();
-        }, 260);
+        }, 240);
     } catch (error) {
         deleteBtn.classList.remove("is-busy");
         deleteBtn.disabled = false;
@@ -495,13 +533,13 @@ toastUndoBtn.addEventListener("click", () => {
     allPosts.splice(insertAt, 0, snap.post);
     persistState();
 
-    const beforeRects = captureCardPositions();
+    const beforePositions = captureCardPositions();
     renderVisiblePosts();
     const restoredCard = postsGrid.querySelector(`[data-post-id="${snap.post.id}"]`);
     if (restoredCard) {
         restoredCard.classList.add("handoff-in");
     }
-    animateCardReflow(beforeRects);
+    animateCardReflow(beforePositions, "restore");
     showToast(`Restored post #${snap.post.id}`);
 });
 
@@ -648,7 +686,7 @@ resetFilterBtn.addEventListener("click", () => {
 // --- Light / Dark Theme Switch ---
 themeToggle.addEventListener("click", () => {
     const isDark = document.documentElement.getAttribute("data-theme") === "dark";
-    applyTheme(isDark ? "light" : "dark");
+    applyTheme(isDark ? "light" : "dark", true);
     persistState();
 });
 
