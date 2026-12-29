@@ -247,18 +247,28 @@ function setHighlightedText(el, text, query) {
     }
 }
 
-// Row-aware FLIP grid reflow via Web Animations API (excludes cards already fading out)
+// Viewport-scoped FLIP capture (avoids forcing layout on ~90 offscreen content-visibility:auto cards)
 function captureCardPositions(excludeEl = null) {
     const map = new Map();
-    postsGrid.querySelectorAll(".post-card:not(.is-removing)").forEach((el) => {
-        if (el !== excludeEl) {
-            const rect = el.getBoundingClientRect();
-            map.set(el.dataset.postId, {
-                left: rect.left,
-                top: rect.top + window.scrollY,
-            });
+    const vh = window.innerHeight;
+    const cards = postsGrid.querySelectorAll(".post-card:not(.is-removing)");
+    let sawVisible = false;
+
+    for (let i = 0; i < cards.length; i++) {
+        const el = cards[i];
+        if (el === excludeEl) continue;
+        const rect = el.getBoundingClientRect();
+        if (rect.bottom < -350) continue;
+        if (rect.top > vh + 350) {
+            if (sawVisible) break;
+            continue;
         }
-    });
+        sawVisible = true;
+        map.set(el.dataset.postId, {
+            left: rect.left,
+            top: rect.top + window.scrollY,
+        });
+    }
     return map;
 }
 
@@ -475,7 +485,7 @@ async function handleEditPost(post, titleEl, cardEl, editBtn) {
         setTimeout(() => cardEl.classList.remove("just-updated"), 900);
 
         labelEl.textContent = "Saved";
-        showToast(`Post #${post.id} title updated`);
+        showToast(`Updated #${post.id}`);
 
         setTimeout(() => {
             editBtn.classList.remove("is-busy");
@@ -524,7 +534,7 @@ async function handleDeletePost(postId, cardEl, deleteBtn) {
         persistState();
 
         cardEl.classList.add("is-removing");
-        showToast(`Post #${postId} deleted`, { undo: undoStack.length > 0 });
+        showToast(`Deleted #${postId}`, { undo: undoStack.length > 0 });
 
         setTimeout(() => {
             const beforePositions = captureCardPositions(cardEl);
@@ -579,9 +589,9 @@ toastUndoBtn.addEventListener("click", () => {
     animateCardReflow(beforePositions, "restore");
 
     if (undoStack.length > 0) {
-        showToast(`Restored post #${snap.post.id} (${undoStack.length} more)`, { undo: true });
+        showToast(`Restored #${snap.post.id} (+${undoStack.length})`, { undo: true });
     } else {
-        showToast(`Restored post #${snap.post.id}`);
+        showToast(`Restored #${snap.post.id}`);
     }
 });
 
@@ -604,7 +614,7 @@ function restoreAllOriginalPosts() {
     } else {
         renderVisiblePosts(true);
     }
-    showToast("All 100 original posts restored");
+    showToast("All posts restored");
 }
 
 // Two-step Reset confirmation prevents accidental wipes
@@ -812,7 +822,7 @@ themeToggle.addEventListener("click", () => {
                     ],
                 },
                 {
-                    duration: 380,
+                    duration: window.innerWidth <= 720 ? 300 : 380,
                     easing: "cubic-bezier(0.22, 1, 0.36, 1)",
                     pseudoElement: "::view-transition-new(root)",
                 }

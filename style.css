@@ -143,8 +143,16 @@ html.vt-running .header {
 
 .header-left {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: 12px;
+    min-width: 0;
+}
+
+.header-badges {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
 }
 
 .header h1 {
@@ -152,12 +160,15 @@ html.vt-running .header {
     font-weight: 800;
     letter-spacing: -0.03em;
     color: var(--ink);
+    white-space: nowrap;
 }
 
 .count-pill {
     font-size: 13px;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    flex-shrink: 0;
     color: var(--muted);
     background: var(--pill-bg);
     padding: 4px 11px;
@@ -172,6 +183,8 @@ html.vt-running .header {
     font-family: inherit;
     font-size: 12.5px;
     font-weight: 600;
+    white-space: nowrap;
+    flex-shrink: 0;
     padding: 4px 11px;
     border-radius: 999px;
     cursor: pointer;
@@ -510,19 +523,17 @@ html.vt-running .header {
 }
 
 .post-card.handoff-in {
-    animation: cardReveal 0.58s var(--liquid) both;
+    animation: cardReveal 0.42s var(--liquid) both;
 }
 
 @keyframes cardReveal {
     from {
         opacity: 0;
-        transform: translateY(16px) scale(0.95);
-        filter: blur(5px);
+        transform: translateY(10px) scale(0.97);
     }
     to {
         opacity: 1;
         transform: translateY(0) scale(1);
-        filter: blur(0);
     }
 }
 
@@ -864,24 +875,32 @@ mark.match {
 .toast {
     position: fixed;
     left: 50%;
-    bottom: 26px;
+    bottom: 20px;
     z-index: 60;
-    max-width: calc(100vw - 32px);
+    width: max-content;
+    max-width: calc(100vw - 24px);
     display: inline-flex;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
     background: var(--toast-bg);
     color: var(--toast-ink);
     border: 1px solid var(--toast-border);
-    font-size: 13.5px;
+    font-size: 13px;
     font-weight: 600;
-    padding: 10px 18px;
+    line-height: 1.3;
+    padding: 9px 14px;
     border-radius: 999px;
-    box-shadow: 0 16px 36px rgba(0, 0, 0, 0.28);
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.24);
     opacity: 0;
     pointer-events: none;
-    transform: translate(-50%, 20px) scale(0.92);
-    transition: opacity 0.18s ease, transform 0.46s var(--bounce);
+    transform: translate(-50%, 16px) scale(0.94);
+    transition: opacity 0.16s ease, transform 0.38s var(--bounce);
+}
+
+.toast-text {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .toast.is-visible {
@@ -920,13 +939,36 @@ mark.match {
 }
 
 @media (max-width: 720px) {
+    /* Disable expensive sticky backdrop blur on mobile for locked 60fps scrolling */
+    .header {
+        background-color: var(--bg);
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+    }
+
     .header-inner {
-        padding: 12px 16px;
+        padding: 12px 14px;
         gap: 10px;
     }
 
+    .header-left {
+        width: 100%;
+        justify-content: space-between;
+        gap: 8px;
+    }
+
     .header h1 {
-        font-size: 20px;
+        font-size: 19px;
+    }
+
+    .count-pill {
+        font-size: 12px;
+        padding: 4px 9px;
+    }
+
+    .reset-data-btn {
+        font-size: 12px;
+        padding: 4px 9px;
     }
 
     .header-controls {
@@ -937,12 +979,13 @@ mark.match {
 
     /* Hide "/" keyboard hint on mobile so all 3 controls fit cleanly on 1 row */
     .search-wrap {
-        width: 40px;
+        width: 38px;
         height: 36px;
+        box-shadow: none;
     }
 
     .search-toggle {
-        padding: 0 11px;
+        padding: 0 10px;
         gap: 0;
     }
 
@@ -957,19 +1000,19 @@ mark.match {
     }
 
     .tab-btn {
-        font-size: 13px;
-        padding: 6px 11px;
+        font-size: 12.5px;
+        padding: 6px 10px;
     }
 
     .toggle-track {
-        width: 60px;
+        width: 58px;
         height: 34px;
         padding: 3px;
     }
 
     .toggle-icon {
-        width: 26px;
-        height: 26px;
+        width: 25px;
+        height: 25px;
     }
 
     .toggle-thumb {
@@ -978,12 +1021,39 @@ mark.match {
     }
 
     .main {
-        padding: 18px 16px 56px;
+        padding: 16px 14px 56px;
     }
 
     .posts-grid {
         grid-template-columns: 1fr;
-        gap: 16px;
+        gap: 14px;
+    }
+
+    .post-card {
+        padding: 18px;
+        box-shadow: none;
+        contain: layout style;
+    }
+}
+
+@media (max-width: 380px) {
+    .header h1 {
+        font-size: 17px;
+    }
+
+    .header-badges {
+        gap: 6px;
+    }
+
+    .count-pill,
+    .reset-data-btn {
+        font-size: 11.5px;
+        padding: 3px 8px;
+    }
+
+    .tab-btn {
+        font-size: 12px;
+        padding: 5px 9px;
     }
 }
 
